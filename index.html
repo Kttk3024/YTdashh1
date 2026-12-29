@@ -14,6 +14,8 @@
 <script src="sync.js" defer></script>
 <script src="shell.js" defer></script>
 <script src="planner.js" defer></script>
+<script src="calendar-feed.js" defer></script>
+<script src="study.js" defer></script>
 <style>
 .home { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 .home .wide { grid-column: 1 / -1; }
@@ -34,7 +36,7 @@
 .when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 15px; }
 .when input { width: auto; }
 .ev-time { width: 84px; flex: none; font-size: 15px; color: var(--wine); }
-.ev-sub { display: block; font-size: 14px; color: var(--ink-3); }
+.study-b { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 6px 28px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .big { margin: 2px 0 10px; font-size: 27px; }
 .daily-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -50,7 +52,7 @@
   .home-head h1 { align-self: end; } .home-head p { grid-row: 2; align-self: start; padding: 2px 0 0 4px; }
   .home-head .polaroid { grid-column: 2; grid-row: 1 / 3; }
   .polaroid { width: 92px; padding: 6px 6px 14px; } .polaroid img, .polaroid span { width: 80px; height: 72px; font-size: 13px; }
-  .three { grid-template-columns: 1fr; gap: 0; }
+  .three, .study-b { grid-template-columns: 1fr; gap: 0; }
   .need { flex-direction: column; align-items: stretch; gap: 10px; } .need-btns > * { flex: 1; }
 }
 </style>
@@ -65,6 +67,10 @@
   <section class="card-b wide">
     <div class="card-h"><h2>This Week’s Top Three</h2><span><span id="weekRange"></span> · <button class="link-b" id="editThree" type="button">Edit</button></span></div>
     <div class="three" id="three"></div>
+  </section>
+  <section class="card-b wide" id="studyCard" hidden>
+    <div class="card-h"><h2>Studies</h2><a class="link-b" href="study.html">Open</a></div>
+    <div class="study-b"><div class="counts" id="counts"></div><div id="study"></div></div>
   </section>
   <section class="card-b">
     <div class="card-h"><h2>Tasks</h2><div class="tabs-b"><button type="button" id="tabToday" aria-pressed="true">Today</button><button type="button" id="tabLater" aria-pressed="false">Upcoming</button></div></div>
@@ -117,6 +123,11 @@ document.addEventListener('DOMContentLoaded', () => {
     open().filter(t => t.due < today).sort(byPriority).forEach((t) => {
       const id = 'late:' + t.id + ':' + t.due;
       if (!hidden(id)) out.push(['A task was missed', 'Move “' + t.name + '” from ' + P.dueLabel(t.due) + ' to today?', choices(id, move(t, today))]);
+    });
+    window.study.upcoming().filter(x => !x.time && window.study.days(x.date) <= 14 && !hidden('time:' + x.id)).forEach((x) => {
+      out.push(['An exam has no start time', 'Find the start time for “' + x.title + '” on ' + P.short(x.date) + ' and add it.', [
+        el('button', { type: 'button', class: 'btn', text: 'Add time', onclick: () => window.study.editExam(x) }),
+        el('button', { type: 'button', class: 'btn-2', text: 'Later', onclick: () => answer('time:' + x.id, P.addDays(today, 1)) })]]);
     });
     const due = open().filter(t => t.due === today);
     if (due.length > DAY_FULL) {
@@ -204,7 +215,17 @@ document.addEventListener('DOMContentLoaded', () => {
     $('schedule').replaceChildren(...(evs.length ? evs.map(e => el('div', { class: 'row-b', style: 'align-items:flex-start' },
       el('span', { class: 'ev-time', text: e.start ? P.time(e.start) : 'All day' }),
       el('button', { type: 'button', class: 'row-t', onclick: () => P.editEvent(e) }, e.title,
-        el('span', { class: 'ev-sub', text: (e.start ? P.minutes(e.end) - P.minutes(e.start) + ' minutes, ' : '') + P.calendar(e.cal).name })))) : [el('p', { class: 'empty-b', text: 'No events today.' })]));
+        el('span', { class: 'ev-sub', text: (e.start && e.end > e.start ? P.minutes(e.end) - P.minutes(e.start) + ' minutes, ' : '') + P.calendar(e.cal).name })))) : [el('p', { class: 'empty-b', text: 'No events today.' })]));
+  }
+  function studies() {
+    const S = window.study, t = P.today(), up = S.upcoming(), open = S.open();
+    const now = open.filter(x => x.due === t).concat(P.list('study').filter(x => x.done && x.doneOn === t));
+    const next = now.length ? now : open.filter(x => x.due > t).slice(0, 2);
+    $('studyCard').hidden = !up.length && !open.length;
+    $('counts').replaceChildren(...up.slice(0, 3).map(S.countdown));
+    const undated = open.filter(x => !x.due || x.due < t).length;
+    $('study').replaceChildren(...next.map(S.taskRow), next.length ? '' : el('p', { class: 'empty-b', text: 'No study planned today.' }),
+      undated ? el('a', { class: 'link-b', href: 'study.html', style: 'display:inline-block;margin-top:8px', text: undated + (undated === 1 ? ' study task needs' : ' study tasks need') + ' a day' }) : '');
   }
   function goals() {
     const month = P.today().slice(0, 7), name = P.MONTHS[+month.slice(5) - 1], left = P.monthLast(month) - +P.today().slice(8);
@@ -238,7 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = board[Math.floor(P.parse(P.today()).getTime() / 86400000) % (board.length || 1)];
     $('polaroid').replaceChildren(v && v.kind === 'img' ? el('img', { src: P.pictureSrc(v), alt: '' }) : el('span', { text: v ? v.text : 'Start your Vision Board' }));
   }
-  function render() { header(); needs(); three(); tasks(); schedule(); goals(); daily(); }
+  function render() { header(); needs(); three(); studies(); tasks(); schedule(); goals(); daily(); }
   render();
   window.addEventListener('planner-changed', render);
   window.addEventListener('storage', daily);

@@ -1,0 +1,6 @@
+{
+  "name": "katies-dashboard",
+  "private": true,
+  "type": "module",
+  "dependencies": { "ical.js": "^2.1.0" }
+}

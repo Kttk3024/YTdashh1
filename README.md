@@ -16,6 +16,7 @@ Open any `.html` file directly in your browser — no build step, no install.
 |---|---|
 | [index.html](index.html) | Home: Needs You, top three, tasks, schedule, monthly goals, water and stack |
 | [calendar.html](calendar.html) | Week and month calendar |
+| [study.html](study.html), [study.js](study.js) | Exam countdowns, study tasks and updates from the LPC professor |
 | [goals.html](goals.html) | Monthly goals by category |
 | [notes.html](notes.html) | Notes and checklists |
 | [vision.html](vision.html) | Vision Board (opened from the photo on Home) |
@@ -26,6 +27,7 @@ Open any `.html` file directly in your browser — no build step, no install.
 | [theme.css](theme.css) | Shared colours, fonts and cards |
 | [shell.js](shell.js) | Shared menu |
 | [planner.js](planner.js) | Tasks, events, goals and notes data |
+| [calendar-feed.js](calendar-feed.js), [api/calendar.js](api/calendar.js) | Shows events from an iPhone, Google or Outlook calendar link (read-only) |
 | [auth.js](auth.js), [sync.js](sync.js) | Sign-in and sync between devices |
 | [supabase-setup.sql](supabase-setup.sql) | Database setup: limits all data to one account |
 

@@ -11,6 +11,7 @@
     home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
     calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
     goals: '<path d="M6 21V4h12l-3 4 3 4H6"/>',
+    study: '<path d="M2 9l10-5 10 5-10 5zM6 11.5V16c3 2.5 9 2.5 12 0v-4.5"/>',
     notes: '<path d="M5 4h14v11l-5 5H5zM14 20v-5h5M8 9h8M8 13h4"/>',
     vision: '<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="M4 17l5-5 4 4 3-3 4 4"/>',
     stack: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-40 12 12)"/><path d="M9.8 9.3l4.4 5.3"/>',
@@ -20,7 +21,7 @@
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
   const GROUPS = [
-    ['Productivity', [['home', 'Home', 'index.html'], ['calendar', 'Calendar', 'calendar.html'], ['goals', 'Monthly Goals', 'goals.html'], ['notes', 'Notes', 'notes.html']]],
+    ['Productivity', [['home', 'Home', 'index.html'], ['calendar', 'Calendar', 'calendar.html'], ['study', 'Study', 'study.html'], ['goals', 'Monthly Goals', 'goals.html'], ['notes', 'Notes', 'notes.html']]],
     ['Wellness', [['stack', 'Stack', 'health.html'], ['water', 'Water', 'po-water.html'], ['fitness', 'Fitness', 'gym.html']]],
     ['Lifestyle', [['money', 'Money', 'finance.html']]],
   ];

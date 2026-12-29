@@ -113,6 +113,14 @@ body.cos .cos-panel { max-width: 1240px; margin: 0 auto; padding: 24px 26px 30px
 button.row-t { cursor: pointer; }
 .row-m { font-size: 14px; color: var(--ink-3); white-space: nowrap; }
 .row-m.hot { color: var(--wine); font-weight: 500; }
+.ev-sub { display: block; font-size: 14px; color: var(--ink-3); }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-content: start; }
+.count-b { align-content: start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 250, 249, 0.6); color: var(--ink); text-align: left; cursor: pointer; min-width: 0; }
+.count-b b { font: 500 38px/1 var(--font-title); color: var(--wine); margin-right: 7px; }
+.count-b span { font-size: 14px; color: var(--ink-2); }
+.count-b strong { display: block; margin-top: 7px; font-size: 16px; font-weight: 500; }
+.count-b small { display: block; font-size: 13.5px; color: var(--ink-2); }
+.count-b small.hot { color: var(--wine); font-weight: 500; }
 .bar-b { height: 7px; border-radius: 4px; background: rgba(92, 24, 40, 0.14); overflow: hidden; }
 .bar-b i { display: block; height: 100%; border-radius: 4px; background: var(--green); transition: width 0.3s; }
 

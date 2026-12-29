@@ -14,6 +14,7 @@
 <script src="sync.js" defer></script>
 <script src="shell.js" defer></script>
 <script src="planner.js" defer></script>
+<script src="calendar-feed.js" defer></script>
 <style>
 .cal-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .cal-top h2 { margin: 0; min-width: 190px; text-align: center; font: 500 24px/1.2 var(--font-title); }
@@ -71,6 +72,7 @@
     <button class="btn-2" type="button" id="todayBtn">Today</button>
     <div class="grow"></div>
     <div class="toggle"><button type="button" id="vWeek">Week</button><button type="button" id="vMonth">Month</button></div>
+    <button class="btn-2" type="button" id="iphone">iPhone calendar</button>
     <button class="btn" type="button" id="add">+ Add event</button>
   </div>
   <div class="chips" id="chips"></div>
@@ -156,9 +158,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Drag an event to a new day or time, in 15-minute steps.
   function drag(b, e, day, from, to) {
-    b.addEventListener('click', (ev) => { if (ev.detail === 0) P.editEvent(e); });   // keyboard
+    b.addEventListener('click', (ev) => { if (ev.detail === 0 || e.ro) P.editEvent(e); });   // keyboard
     b.addEventListener('pointerdown', (down) => {
-      if (down.button) return;
+      if (down.button || e.ro) return;
       b.setPointerCapture(down.pointerId);
       let dx = 0, dy = 0, moved = false;
       const move = (ev) => {
@@ -205,7 +207,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dragging) return;
     $('vWeek').setAttribute('aria-pressed', ui.view === 'week');
     $('vMonth').setAttribute('aria-pressed', ui.view === 'month');
-    $('chips').replaceChildren(...P.CALENDARS.map(c => el('button', { type: 'button', 'aria-pressed': String(!ui.off.includes(c.id)), onclick: () => { ui.off = ui.off.includes(c.id) ? ui.off.filter(x => x !== c.id) : ui.off.concat(c.id); saveUi(); render(); } },
+    $('chips').replaceChildren(...P.CALENDARS.filter(c => !c.auto || (c.id === 'exams' ? P.list('exams').length : window.calendarFeed.count())).map(c => el('button', { type: 'button', 'aria-pressed': String(!ui.off.includes(c.id)), onclick: () => { ui.off = ui.off.includes(c.id) ? ui.off.filter(x => x !== c.id) : ui.off.concat(c.id); saveUi(); render(); } },
       el('span', { class: 'dot', style: 'background:' + c.dot }), c.name)));
     $('view').replaceChildren(ui.view === 'week' ? week() : month());
   }
@@ -218,6 +220,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('todayBtn').onclick = () => { at = P.today(); render(); };
   $('vWeek').onclick = () => { ui.view = 'week'; saveUi(); render(); };
   $('vMonth').onclick = () => { ui.view = 'month'; saveUi(); render(); };
+  $('iphone').onclick = () => window.calendarFeed.manage();
   $('add').onclick = () => P.editEvent({ date: ui.view === 'month' || P.weekStart(at) !== P.weekStart(P.today()) ? at : P.today(), start: '09:00', end: '10:00' });
   phone.addEventListener('change', render);
   window.addEventListener('planner-changed', render);

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A0E1E">
+<title>Study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
+<script src="shell.js" defer></script>
+<script src="planner.js" defer></script>
+<script src="study.js" defer></script>
+<style>
+.study { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+.study .wide { grid-column: 1 / -1; }
+.study .side { display: grid; gap: 16px; }
+.study h3 { margin: 18px 0 2px; font-size: 15px; font-weight: 500; color: var(--wine); }
+.prog { margin-bottom: 14px; } .prog p { display: flex; justify-content: space-between; gap: 10px; margin: 0 0 5px; font-size: 15px; } .prog span { color: var(--ink-3); white-space: nowrap; }
+.prof p { margin: 0 0 12px; font-size: 15px; color: var(--ink-2); } .prof .btn, .prof .btn-2 { width: 100%; margin-bottom: 8px; }
+@media (max-width: 900px) { .study { grid-template-columns: minmax(0, 1fr); gap: 14px; } }
+</style>
+</head>
+<body class="cos" data-page="study">
+<header class="cos-head cos-main"><h1>Study</h1><p id="next"></p></header>
+<main class="cos-main study">
+  <section class="card-b wide">
+    <div class="card-h"><h2>Exams and deadlines</h2><button class="link-b" type="button" id="addExam">Add</button></div>
+    <div class="counts" id="counts"></div>
+  </section>
+  <section class="card-b">
+    <div class="card-h"><h2>Study tasks</h2><button class="btn" type="button" id="addTask">Add</button></div>
+    <div id="tasks"></div>
+  </section>
+  <div class="side">
+    <section class="card-b"><div class="card-h"><h2>Progress</h2></div><div id="progress"></div></section>
+    <section class="card-b prof">
+      <div class="card-h"><h2>LPC professor</h2></div>
+      <p>Copy the request, send it to your professor, then paste the answer here.</p>
+      <button class="btn-2" type="button" id="copy">Copy request</button>
+      <button class="btn" type="button" id="bring">Add an update</button>
+    </section>
+  </div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const P = window.planner, S = window.study, el = P.el, $ = (id) => document.getElementById(id);
+  let showDone = false;
+
+  function render() {
+    const up = S.upcoming(), t = P.today(), open = S.open(), done = P.list('study').filter(x => x.done).sort((a, b) => (b.doneOn || '').localeCompare(a.doneOn || ''));
+    $('next').textContent = up.length ? up[0].title + (S.days(up[0].date) > 0 ? ' in ' + S.days(up[0].date) + (S.days(up[0].date) === 1 ? ' day' : ' days') : ' today') : '';
+    $('counts').replaceChildren(...(up.length ? up.map(S.countdown) : [el('p', { class: 'empty-b', text: 'Add an exam, or bring in an update from your professor.' })]));
+    const group = (title, rows) => (rows.length ? [el('h3', { text: title }), ...rows.map(S.taskRow)] : []);
+    $('tasks').replaceChildren(
+      ...group('Today', open.filter(x => x.due === t)),
+      ...group('Still open from earlier', open.filter(x => x.due && x.due < t)),
+      ...group('Needs a day, or tick it if you have finished', open.filter(x => !x.due)),
+      ...group('Coming up', open.filter(x => x.due > t)),
+      ...(open.length ? [] : [el('p', { class: 'empty-b', text: 'No study tasks waiting.' })]),
+      ...(done.length ? [el('button', { type: 'button', class: 'link-b', style: 'margin-top:14px', text: (showDone ? 'Hide' : 'Show') + ' finished (' + done.length + ')', onclick: () => { showDone = !showDone; render(); } })] : []),
+      ...(showDone ? done.map(S.taskRow) : []));
+    const bars = S.exams().map((e) => {
+      const all = P.list('study').filter(x => x.exam === e.id), n = all.filter(x => x.done).length;
+      return all.length ? el('div', { class: 'prog' }, el('p', {}, e.title, el('span', { text: n + ' of ' + all.length })), el('div', { class: 'bar-b' }, el('i', { style: 'width:' + n / all.length * 100 + '%' }))) : null;
+    }).filter(Boolean);
+    $('progress').replaceChildren(...(bars.length ? bars : [el('p', { class: 'empty-b', text: 'Tick off study tasks to see progress for each exam.' })]));
+  }
+  $('addExam').onclick = () => S.editExam({});
+  $('addTask').onclick = () => S.editTask({ due: P.today(), exam: (S.upcoming()[0] || {}).id });
+  $('copy').onclick = async () => {
+    const text = S.REQUEST();
+    try { await navigator.clipboard.writeText(text); P.toast('Copied. Paste it to your LPC professor.'); }
+    catch (e) { P.dialog('Copy this request', [el('textarea', { class: 'field', rows: 12, value: text, readOnly: true })]); }
+  };
+  $('bring').onclick = () => {
+    const box = el('textarea', { class: 'field', rows: 8, placeholder: 'Paste the answer here' });
+    const file = el('input', { type: 'file', accept: '.txt,.json,text/plain,application/json', class: 'field' });
+    const note = el('p', { class: 'auth-error', role: 'alert' });
+    let ready = null;
+    const check = () => {
+      ready = null; note.textContent = '';
+      if (!box.value.trim()) return;
+      try {
+        const p = S.plan(S.read(box.value)), n = (k, w) => p.out[k].length && p.out[k].length + ' ' + w + (p.out[k].length === 1 ? '' : 's');
+        const what = [n('exams', 'exam'), n('study', 'study task'), n('goals', 'goal')].filter(Boolean).join(', ');
+        if (what) { ready = p; note.textContent = 'Ready: ' + what + ' (' + p.tally.added + ' new, ' + p.tally.updated + ' changed).'; }
+        else note.textContent = 'Everything in that is already on your dashboard.';
+      } catch (e) { note.textContent = e.message; }
+    };
+    box.addEventListener('input', check);
+    file.addEventListener('change', async () => { if (file.files[0]) { box.value = await file.files[0].text(); check(); } });
+    P.dialog('Add an update', [P.row('Paste it', box), P.row('Or choose a file', file), note], {
+      saveLabel: 'Add to dashboard',
+      save() {
+        check();
+        if (!ready) { if (!note.textContent) note.textContent = 'Paste an update or choose a file first.'; return false; }
+        const undo = S.apply(ready.out);
+        P.toast('Added to your dashboard', undo);
+      },
+    });
+  };
+  render();
+  window.addEventListener('planner-changed', render);
+});
+</script>
+</body>
+</html>
