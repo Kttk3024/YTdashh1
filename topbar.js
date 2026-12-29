@@ -4,18 +4,11 @@
 //     <script src="topbar.js" defer></script>
 // It self-injects HTML + CSS, reads progress from the same
 // localStorage keys the dashboard's tabs already use, and a
-// water "+1" button writes to localStorage and (if configured)
-// pushes a merged update to the Supabase health row so the
-// new bottle appears on every device within ~1 second.
+// water "+1" button writes to localStorage. Each page's
+// sync.js setup sends the new count to other devices.
 // =============================================================
 (function () {
   'use strict';
-
-  // -------- Supabase config (same project as the rest of the dashboard) --------
-  // For your audience's standalone, replace these with placeholders
-  // and have them paste their own values, just like the other pages.
-  const TOPBAR_SUPABASE_URL = 'https://pofefakxixxqrlkusjtm.supabase.co';
-  const TOPBAR_SUPABASE_KEY = 'sb_publishable_oaQpVGc1LxaCmoZGVA5Dag_i0jiKdeO';
 
   // -------- CSS --------
   const css = `
@@ -321,28 +314,6 @@ body.topbar-modal-open {
     };
   }
 
-  async function pushWaterMergedToSupabase(localWater) {
-    // Only do this when we're NOT on the health page — health page
-    // has its own sync that already detects the localStorage change.
-    if (window.location.pathname.endsWith('/health.html') ||
-        window.location.pathname.endsWith('health.html')) return;
-
-    if (!window.supabase || !TOPBAR_SUPABASE_URL || !TOPBAR_SUPABASE_KEY) return;
-    if (TOPBAR_SUPABASE_URL.indexOf('PASTE-') === 0) return;
-
-    try {
-      const supa = window.supabase.createClient(TOPBAR_SUPABASE_URL, TOPBAR_SUPABASE_KEY);
-      const { data } = await supa
-        .from('app_state').select('data').eq('key', 'health').maybeSingle();
-      const current = (data && data.data) || {};
-      const merged = Object.assign({}, current, { po_water_v1: localWater });
-      await supa.from('app_state').upsert(
-        { key: 'health', data: merged, updated_at: new Date().toISOString() },
-        { onConflict: 'key' }
-      );
-    } catch (e) { /* offline — local change will sync next time user visits health */ }
-  }
-
   function addWater() {
     let state = null;
     try { state = JSON.parse(localStorage.getItem('po_water_v1')); } catch (e) {}
@@ -358,8 +329,6 @@ body.topbar-modal-open {
       btn.classList.add('flash');
       setTimeout(() => btn.classList.remove('flash'), 220);
     }
-
-    pushWaterMergedToSupabase(state);
   }
 
   // -------- Mobile lockdown helpers --------

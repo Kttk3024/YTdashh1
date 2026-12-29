@@ -1,13 +1,10 @@
 // =============================================================
 // Shared cloud-sync helper. Each page calls initCloudSync({...}).
-// Uses the same Supabase project URL + publishable key as
-// topbar.js and gym.html. Each appKey is one row in public.app_state.
+// Connection and sign-in live in auth.js; nothing syncs until signed in.
+// Each appKey is one row in public.app_state.
 // =============================================================
 (function () {
   'use strict';
-  const SUPABASE_URL = 'https://pofefakxixxqrlkusjtm.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_oaQpVGc1LxaCmoZGVA5Dag_i0jiKdeO';
-
   // Postgres jsonb does not preserve key order, so compare with sorted keys.
   // Otherwise our own echoes look like changes made by another device.
   function stable(v) {
@@ -26,14 +23,14 @@
     const syncedKeys = (config && config.syncedKeys) || [];
     const syncedPrefixes = (config && config.syncedPrefixes) || [];
     const onApplied = config && config.onApplied;
-    if (!appKey || !window.supabase) return;
-    if (!SUPABASE_URL || !SUPABASE_KEY) return;
-    if (SUPABASE_URL.indexOf('PASTE-') === 0 || SUPABASE_KEY.indexOf('PASTE-') === 0) return;
+    const cloud = window.dashCloud;
+    if (!appKey || !cloud || !cloud.client) return;
+    const supa = cloud.client;
 
-    let supa = null, pushTimer = null, suppressSync = false, lastSyncedJson = null;
+    let pushTimer = null, suppressSync = false, lastSyncedJson = null;
     // Nothing is pushed until the cloud copy has been read once. A new or
     // offline device must never overwrite the cloud with its empty state.
-    let ready = false;
+    let ready = false, started = false;
     // Keys edited here but not yet saved to the cloud. Remote updates skip them.
     let dirty = new Set();
 
@@ -100,7 +97,7 @@
     }
 
     async function pushNow() {
-      if (!supa || !ready) return;
+      if (!ready) return;
       const state = collect();
       const json = stable(state);
       const sent = dirty;
@@ -125,20 +122,7 @@
       const state = collect();
       const json = stable(state);
       if (json === lastSyncedJson) return;
-      try {
-        fetch(SUPABASE_URL + '/rest/v1/app_state?on_conflict=key', {
-          method: 'POST',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': 'Bearer ' + SUPABASE_KEY,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates',
-          },
-          body: JSON.stringify({ key: appKey, data: state, updated_at: new Date().toISOString() }),
-          keepalive: true,
-        }).catch(() => {});
-        lastSyncedJson = json;
-      } catch (e) {}
+      try { if (cloud.saveOnUnload(appKey, state)) lastSyncedJson = json; } catch (e) {}
     }
 
     async function pull() {
@@ -160,26 +144,28 @@
       } catch (e) {}
     }
 
-    supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    pull();
-    supa.channel('app_state_' + appKey)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'app_state', filter: 'key=eq.' + appKey,
-      }, (payload) => {
-        if (!ready || !payload.new || !payload.new.data) return;
-        const incoming = stable(payload.new.data);
-        if (incoming === lastSyncedJson) return;
-        lastSyncedJson = incoming;
-        applyRemote(payload.new.data, false);
-      })
-      .subscribe();
+    cloud.whenSignedIn(() => {
+      started = true;
+      pull();
+      supa.channel('app_state_' + appKey)
+        .on('postgres_changes', {
+          event: '*', schema: 'public', table: 'app_state', filter: 'key=eq.' + appKey,
+        }, (payload) => {
+          if (!ready || !payload.new || !payload.new.data) return;
+          const incoming = stable(payload.new.data);
+          if (incoming === lastSyncedJson) return;
+          lastSyncedJson = incoming;
+          applyRemote(payload.new.data, false);
+        })
+        .subscribe();
+    });
 
     window.addEventListener('beforeunload', flushOnUnload);
     window.addEventListener('pagehide', flushOnUnload);
     // Phones suspend background tabs and miss live updates, so save when
     // hidden and re-read the cloud copy when the page is shown again.
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) flushOnUnload(); else pull();
+      if (document.hidden) flushOnUnload(); else if (started) pull();
     });
     window.addEventListener('storage', (e) => { if (e.key) noteLocalChange(e.key); });
   };

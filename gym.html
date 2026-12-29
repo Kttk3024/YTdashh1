@@ -1264,6 +1264,8 @@ img, video, canvas, svg { max-width: 100%; }
 .hidden { display: none !important; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
 </head>
 <body>
 
@@ -2615,7 +2617,7 @@ img, video, canvas, svg { max-width: 100%; }
   // WEIGHT TRACKER + COMPOSITION ESTIMATE + PROGRESS PHOTOS
   // All persisted to localStorage:
   //   po_coach_weights : [{ dateKey:'YYYY-MM-DD', weight:Number }]
-  //   po_coach_photos  : [{ id, url | dataUrl, dateKey, weight }]
+  //   po_coach_photos  : [{ id, path | dataUrl, dateKey, weight }]
   // ============================================================
   const WT_KEY = 'po_coach_weights';
   const PHOTO_KEY = 'po_coach_photos';
@@ -2989,22 +2991,78 @@ img, video, canvas, svg { max-width: 100%; }
       img.src = dataUrl;
     });
   }
-  // Upload a photo to the public progress-photos bucket. Returns its URL,
-  // or null if cloud sync is off or the upload fails (photo stays local).
+  // Photos live in the private progress-photos bucket. A synced photo keeps
+  // only its file path; images load through temporary signed links.
+  let pcSupa = null;                   // Supabase client, set once signed in
+  const PHOTO_BUCKET = 'progress-photos';
+  const PHOTO_LINK_SECONDS = 3600;
+  const photoLinks = {};               // path -> { url, expires }
+  const photoUploading = new Set();    // ids being uploaded right now
+
+  // Returns the file path, or null if signed out or the upload fails.
   async function uploadPhotoToStorage(dataUrl) {
     if (!pcSupa) return null;
     try {
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const filename = 'photo_' + Date.now() + '_' +
+      const blob = await (await fetch(dataUrl)).blob();
+      const path = 'photo_' + Date.now() + '_' +
         Math.random().toString(36).slice(2, 10) + '.jpg';
-      const { error } = await pcSupa.storage
-        .from('progress-photos')
-        .upload(filename, blob, { contentType: 'image/jpeg', upsert: false });
-      if (error) return null;
-      const { data } = pcSupa.storage.from('progress-photos').getPublicUrl(filename);
-      return data ? data.publicUrl : null;
+      const { error } = await pcSupa.storage.from(PHOTO_BUCKET)
+        .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      return error ? null : path;
     } catch (e) { return null; }
+  }
+  // Upload photos that exist only on this device (new, or added while
+  // signed out), then swap each local image for its path.
+  function photosUploadPending() {
+    if (!pcSupa || !pcReady) return;
+    photos.filter(p => p.dataUrl && !p.path && !photoUploading.has(p.id)).forEach(async ({ id, dataUrl }) => {
+      photoUploading.add(id);
+      const path = await uploadPhotoToStorage(dataUrl);
+      photoUploading.delete(id);
+      if (!path) return;
+      const p = photos.find(x => x.id === id);
+      if (!p) { photoDeleteFile(path); return; }   // deleted while uploading
+      p.path = path;
+      delete p.dataUrl;
+      photoLinks[path] = { url: dataUrl, expires: Infinity };
+      pcUnpushedPhotoIds.add(id);
+      photosSave();
+      photosRender();
+    });
+  }
+  function photoDeleteFile(path) {
+    if (pcSupa && path) pcSupa.storage.from(PHOTO_BUCKET).remove([path]).catch(() => {});
+  }
+  function photoSrc(p) {
+    if (p.dataUrl) return p.dataUrl;
+    const link = photoLinks[p.path];
+    return link && link.expires > Date.now() ? link.url : '';
+  }
+  function photoShow(img, p) {
+    img.dataset.photoId = p.id;
+    const src = photoSrc(p);
+    if (src) img.src = src;
+    else { img.removeAttribute('src'); photosLoadImages(); }
+  }
+  // Fetch missing links in one request, then fill in the waiting images.
+  let photoLinksLoading = false;
+  async function photosLoadImages() {
+    const paths = photos.filter(p => p.path && !photoSrc(p)).map(p => p.path);
+    if (!pcSupa || photoLinksLoading || !paths.length) return;
+    photoLinksLoading = true;
+    try {
+      const { data } = await pcSupa.storage.from(PHOTO_BUCKET)
+        .createSignedUrls(paths, PHOTO_LINK_SECONDS);
+      (data || []).forEach((d) => {
+        if (d.signedUrl) photoLinks[d.path] = { url: d.signedUrl, expires: Date.now() + (PHOTO_LINK_SECONDS - 300) * 1000 };
+      });
+    } catch (e) {}
+    photoLinksLoading = false;
+    document.querySelectorAll('img[data-photo-id]:not([src])').forEach((img) => {
+      const p = photos.find(x => x.id === img.dataset.photoId);
+      const src = p && photoSrc(p);
+      if (src) img.src = src;
+    });
   }
   function photoFmtDate(key) {
     const d = wtParseKey(key);
@@ -3022,7 +3080,7 @@ img, video, canvas, svg { max-width: 100%; }
     } else {
       grid.innerHTML = photos.map(p =>
         '<button class="wt-photo-card" data-id="' + p.id + '" type="button">' +
-          '<img src="' + (p.url || p.dataUrl) + '" alt="">' +
+          '<img alt="">' +
           '<div class="wt-photo-overlay"></div>' +
           '<div class="wt-photo-meta">' +
             '<span class="wt-photo-date">' + photoFmtDate(p.dateKey) + '</span>' +
@@ -3031,6 +3089,7 @@ img, video, canvas, svg { max-width: 100%; }
         '</button>'
       ).join('');
       grid.querySelectorAll('.wt-photo-card').forEach(card => {
+        photoShow(card.querySelector('img'), photos.find(p => p.id === card.dataset.id));
         card.addEventListener('click', () => openPhoto(card.dataset.id));
       });
     }
@@ -3063,17 +3122,7 @@ img, video, canvas, svg { max-width: 100%; }
       }
     }
     photosRender();
-    // Upload in the background, then swap the local image for its URL.
-    uploadPhotoToStorage(entry.dataUrl).then((url) => {
-      if (!url) return;
-      const e = photos.find(p => p.id === id);
-      if (!e) return;
-      e.url = url;
-      delete e.dataUrl;
-      pcUnpushedPhotoIds.add(id);
-      photosSave();
-      photosRender();
-    });
+    photosUploadPending();
   }
   function fileToPhoto(file) {
     const r = new FileReader();
@@ -3158,7 +3207,7 @@ img, video, canvas, svg { max-width: 100%; }
     const p = photos.find(x => x.id === id);
     if (!p) return;
     activePhotoId = id;
-    $('wtViewerImg').src = p.url || p.dataUrl;
+    photoShow($('wtViewerImg'), p);
     $('wtViewerDate').textContent = photoFmtDate(p.dateKey).toUpperCase();
     $('wtViewerWeight').textContent = p.weight || '—';
     $('wtViewer').dataset.mode = 'single';
@@ -3208,8 +3257,8 @@ img, video, canvas, svg { max-width: 100%; }
     if (!A || !B) return;
     activePhotoId = activeId;
     comparePhotoId = otherId;
-    $('wtCmpImgA').src = A.url || A.dataUrl;
-    $('wtCmpImgB').src = B.url || B.dataUrl;
+    photoShow($('wtCmpImgA'), A);
+    photoShow($('wtCmpImgB'), B);
     $('wtCmpMetaA').textContent = photoFmtDate(A.dateKey) + ' · ' + (A.weight || '—');
     $('wtCmpMetaB').textContent = photoFmtDate(B.dateKey) + ' · ' + (B.weight || '—');
     // Headline — date arrow + weight delta
@@ -3255,6 +3304,7 @@ img, video, canvas, svg { max-width: 100%; }
       }, 3000);
       return;
     }
+    photoDeleteFile((photos.find(p => p.id === activePhotoId) || {}).path);
     photos = photos.filter(p => p.id !== activePhotoId);
     photosSave();
     photosRender();
@@ -3289,29 +3339,14 @@ img, video, canvas, svg { max-width: 100%; }
   photosRender();
 
   // ============================================================
-  // CLOUD SYNC via Supabase  (OPTIONAL — leave blank for local-only)
+  // CLOUD SYNC via Supabase. Connection and sign-in live in auth.js.
   // ------------------------------------------------------------
-  // Stores your gym state as one JSONB row in the public.app_state
-  // table, keyed by APP_KEY. Supabase's realtime channel pushes
-  // changes to every device the instant they happen.
-  //
-  // SETUP (5 minutes, all in a browser):
-  //   1. Make a free account at https://supabase.com
-  //   2. Create a new project
-  //   3. In your project: Settings → API → copy your Project URL +
-  //      "Publishable" key (the one starting with `sb_publishable_`)
-  //   4. Paste them below, replacing the two placeholder strings
-  //   5. Open the SQL Editor and run the SQL block from README.md
-  //
-  // If you leave the placeholders unchanged the app still works,
-  // just only on this device (data stays in your browser).
+  // Stores your gym state as one JSONB row in public.app_state, keyed
+  // by APP_KEY. Signed out, everything stays on this device.
   // ============================================================
-  const SUPABASE_URL = 'https://pofefakxixxqrlkusjtm.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_oaQpVGc1LxaCmoZGVA5Dag_i0jiKdeO';
   const APP_KEY = 'po-coach';
   const PC_SYNCED_KEYS = ['po_coach_v1', 'po_coach_workout_done', 'po_coach_weights', 'po_coach_photos'];
 
-  let pcSupa = null;
   let pcPushTimer = null;
   let pcSuppressSync = false;
   let pcPendingRemote = null;
@@ -3321,7 +3356,8 @@ img, video, canvas, svg { max-width: 100%; }
   // Nothing is pushed until the cloud copy has been read once, so a new
   // device can't overwrite the cloud with its empty state.
   let pcReady = false;
-  // Photos that have a URL but aren't in the cloud list yet.
+  let pcFirstApply = true;   // first read: keep local keys the cloud has never seen
+  // Uploaded photos that aren't in the cloud list yet.
   const pcUnpushedPhotoIds = new Set();
   // Postgres jsonb reorders keys, so compare with sorted keys.
   function pcStable(v) {
@@ -3364,8 +3400,8 @@ img, video, canvas, svg { max-width: 100%; }
       // Only uploaded photos sync; base64 images stay on this device.
       if (k === 'po_coach_photos' && Array.isArray(val)) {
         val = val
-          .filter((p) => p && p.url)
-          .map((p) => ({ id: p.id, url: p.url, dateKey: p.dateKey, weight: p.weight }));
+          .filter((p) => p && p.path)
+          .map((p) => ({ id: p.id, path: p.path, dateKey: p.dateKey, weight: p.weight }));
       }
       out[k] = val;
     }
@@ -3398,6 +3434,8 @@ img, video, canvas, svg { max-width: 100%; }
 
   function pcApplyRemoteState(remote) {
     if (!remote || typeof remote !== 'object') return false;
+    const keepMissing = pcFirstApply;
+    pcFirstApply = false;
     pcSuppressSync = true;
     let changed = false;
     try {
@@ -3409,7 +3447,7 @@ img, video, canvas, svg { max-width: 100%; }
           const remotePhotos = Array.isArray(remote[k]) ? remote[k] : [];
           const remoteIds = new Set(remotePhotos.map((p) => p && p.id));
           const localOnly = localPhotos.filter((p) =>
-            p && !remoteIds.has(p.id) && (!p.url || pcUnpushedPhotoIds.has(p.id)));
+            p && !remoteIds.has(p.id) && (!p.path || pcUnpushedPhotoIds.has(p.id)));
           // Newest first, as the gallery and Compare expect.
           const merged = [...localOnly, ...remotePhotos]
             .sort((a, b) => String(b.dateKey).localeCompare(String(a.dateKey)));
@@ -3422,7 +3460,7 @@ img, video, canvas, svg { max-width: 100%; }
           const incoming = JSON.stringify(remote[k]);
           const local = localStorage.getItem(k);
           if (local !== incoming) { try { _pcOrigSet(k, incoming); changed = true; } catch {} }
-        } else if (localStorage.getItem(k) != null) {
+        } else if (!keepMissing && localStorage.getItem(k) != null) {
           try { _pcOrigRemove(k); changed = true; } catch {}
         }
       }
@@ -3430,6 +3468,7 @@ img, video, canvas, svg { max-width: 100%; }
       pcSuppressSync = false;
     }
     if (changed) { try { pcRerender(); } catch (e) {} }
+    if (pcStable(pcCollectState()) !== pcLastSyncedJson) pcSchedulePush();
     return changed;
   }
 
@@ -3478,41 +3517,29 @@ img, video, canvas, svg { max-width: 100%; }
     const state = pcCollectState();
     const json = pcStable(state);
     if (json === pcLastSyncedJson) return;
-    try {
-      fetch(SUPABASE_URL + '/rest/v1/app_state?on_conflict=key', {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': 'Bearer ' + SUPABASE_KEY,
-          'Content-Type': 'application/json',
-          'Prefer': 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify({ key: APP_KEY, data: state, updated_at: new Date().toISOString() }),
-        keepalive: true,
-      }).catch(() => {});
-      pcLastSyncedJson = json;
-    } catch (_) {}
+    try { if (window.dashCloud.saveOnUnload(APP_KEY, state)) pcLastSyncedJson = json; } catch (_) {}
   }
 
-  // Initial sync: connect Supabase, pull current state, subscribe to
-  // realtime updates so other devices' changes appear instantly.
-  (async function pcInitCloudSync() {
-    if (!window.supabase || !SUPABASE_URL || !SUPABASE_KEY) return;
-    // Skip if the placeholder values are still in place (local-only mode)
-    if (SUPABASE_URL.indexOf('PASTE-') === 0 || SUPABASE_KEY.indexOf('PASTE-') === 0) return;
-    pcSupa = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  // Read the cloud copy, then keep listening for other devices' changes.
+  async function pcPull() {
     try {
       const { data, error } = await pcSupa
         .from('app_state').select('data').eq('key', APP_KEY).maybeSingle();
-      if (error) console.warn('Cloud sync: load failed:', error.message);
-      else pcReady = true;
-      if (!error && data && data.data && Object.keys(data.data).length > 0) {
+      if (error) { console.warn('Cloud sync: load failed:', error.message); return; }
+      pcReady = true;
+      if (data && data.data && Object.keys(data.data).length > 0) {
         pcLastSyncedJson = pcStable(data.data);
         pcMaybeApplyRemote(data.data);
       } else if (Object.keys(pcCollectState()).length > 0) {
         pcSchedulePush();
       }
+      photosUploadPending();
+      photosLoadImages();
     } catch (_) {}
+  }
+  if (window.dashCloud && window.dashCloud.client) window.dashCloud.whenSignedIn(() => {
+    pcSupa = window.dashCloud.client;
+    pcPull();
     pcSupa.channel('app_state_' + APP_KEY)
       .on('postgres_changes', {
         event: '*',
@@ -3520,14 +3547,14 @@ img, video, canvas, svg { max-width: 100%; }
         table: 'app_state',
         filter: 'key=eq.' + APP_KEY,
       }, (payload) => {
-        if (!payload.new || !payload.new.data) return;
+        if (!pcReady || !payload.new || !payload.new.data) return;
         const incoming = pcStable(payload.new.data);
         if (incoming === pcLastSyncedJson) return; // echo of our own push
         pcLastSyncedJson = incoming;
         pcMaybeApplyRemote(payload.new.data);
       })
       .subscribe();
-  })();
+  });
 
   document.addEventListener('focusout', () => {
     setTimeout(pcApplyPendingIfReady, 0);
@@ -3536,9 +3563,27 @@ img, video, canvas, svg { max-width: 100%; }
   window.addEventListener('beforeunload', pcFlushPushOnUnload);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pcFlushPushOnUnload();
+    // Phones miss live updates while suspended, so re-read the cloud copy
+    // unless there are changes here that still need saving.
+    else if (pcSupa && (!pcReady || pcStable(pcCollectState()) === pcLastSyncedJson)) pcPull();
   });
 })();
 </script>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (typeof initCloudSync !== 'function') return;
+  // Same row and keys as health.html, so the top bar's water button
+  // starts from the latest count.
+  initCloudSync({
+    appKey: 'health',
+    syncedKeys: ['stack:items', 'stack:version', 'stack:low', 'po_water_v1'],
+    syncedPrefixes: ['stack:taken:'],
+    onApplied: function () {
+      window.dispatchEvent(new Event('storage'));
+    }
+  });
+});
+</script>
 </body>
 </html>
