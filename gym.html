@@ -61,7 +61,7 @@ const CONFIG = {
   // expected muscle gain rate.
   composition: {
     enabled: true,
-    yearsTraining: 1,        // 1 = beginner, 2 = intermediate, 3+ = advanced
+    yearsTraining: 3,        // 1 = beginner, 2 = intermediate, 3+ = advanced
     windowDays: 30           // window to compute weight + strength change
   },
 
@@ -1266,14 +1266,38 @@ img, video, canvas, svg { max-width: 100%; }
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js"></script>
 <script src="sync.js" defer></script>
+<script src="planner.js" defer></script>
+<script src="fitplan.js" defer></script>
+<script src="fitness.js" defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="theme.css">
+<style>
+.fit { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; margin-bottom: 16px; }
+.fit .wide { grid-column: 1 / -1; } .fit-side { display: grid; gap: 16px; } .fit .cos-sub { margin: 6px 4px -4px; }
+.fit-top { display: flex; align-items: center; gap: 12px; text-align: center; } .fit-top > div { flex: 1; min-width: 0; }
+.fit-top h2 { margin: 0; font: 500 23px/1.25 var(--font-title); } .fit-top p { margin: 2px 0 0; } .fit-top button:disabled { opacity: 0.35; cursor: default; }
+.fit-note { margin: 10px 0; font-size: 15.5px; color: var(--ink-2); } .fit .big { margin: 0 0 2px; font: 500 27px/1.2 var(--font-title); }
+.fit-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.fit-week button { display: flex; flex-direction: column; gap: 2px; min-height: 82px; padding: 10px; border: 1px solid var(--line); border-radius: 13px; background: none; color: var(--ink-3); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.fit-week button.on { background: rgba(255, 250, 249, 0.66); color: var(--ink); } .fit-week b { font-size: 15px; font-weight: 500; line-height: 1.25; } .fit-week small, .fit-week span { font-size: 13px; color: var(--ink-3); }
+.fit-week .now small { color: var(--wine); font-weight: 600; } .fit-week button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--wine); }
+.fit .muted { margin: 0; } .fit-step { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; } .fit-step b { font-weight: 500; color: var(--wine); }
+.fit-target { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; } .fit-target b { font-weight: 500; } .fit-target small { flex-basis: 100%; font-size: 14px; color: var(--ink-3); }
+.fit-btns { display: flex; gap: 6px; flex: none; } .fit-btns .btn-2 { padding: 8px 13px; } .fit-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin-top: 10px; }
+.swap-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: -4px 0 14px; } .swap-chips button { min-height: 36px; padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 250, 249, 0.75); color: var(--ink); font-size: 14px; cursor: pointer; }
+.form-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 480px) { .fit-row { flex-wrap: wrap; } .fit-row .row-t { flex-basis: 100%; } }
+.fit summary { font-size: 17px; font-weight: 500; cursor: pointer; } .fit ul { margin: 12px 0; padding-left: 20px; } .fit li { margin-bottom: 9px; font-size: 15px; } .fit li a { color: var(--wine); }
+@media (max-width: 900px) { .fit { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .fit-week { grid-template-columns: minmax(0, 1fr); gap: 6px; } .fit-week button { flex-direction: row; align-items: center; gap: 12px; min-height: 46px; padding: 8px 13px; } .fit-week small { width: 50px; flex: none; } .fit-week b { flex: 1; } }
+</style>
 </head>
 <body class="cos" data-page="fitness">
 
 <header class="cos-head cos-main"><h1>Fitness</h1></header>
+<main class="cos-main fit" id="plan"></main>
 <div class="po-shell cos-panel">
   <button class="po-day-pill" type="button" id="dayPill" title="Tap to switch the day filter to today's split">
     <span class="po-day-date" id="dayPillDate">—</span>
@@ -1790,7 +1814,8 @@ img, video, canvas, svg { max-width: 100%; }
     const last = logs[logs.length - 1];
     const { weight, reps } = last;
     const { repMin, repMax, step, bw } = ex;
-    const upgradeAt = Math.min(CONFIG.upgradeAtReps || 8, repMax);
+    // Exercises from the training plan go to the top of their own range first.
+    const upgradeAt = ex.plan ? repMax : Math.min(CONFIG.upgradeAtReps || 8, repMax);
     let stuck = 0;
     for (let i = logs.length - 1; i >= 0; i--) {
       if (logs[i].weight === weight) stuck++; else break;
@@ -1898,9 +1923,10 @@ img, video, canvas, svg { max-width: 100%; }
       const sw = ex.startWeight, sr = ex.repMin;
       const head = ex.bw
         ? '<span class="po-accent">' + sr + '</span> reps'
-        : '<span class="po-accent">' + (sw || 0) + unit() + '</span> × ' + sr + ' reps';
+        : (sw || !ex.plan ? '<span class="po-accent">' + (sw || 0) + unit() + '</span> × ' : '') + sr + ' reps';
       const reason = ex.bw
         ? 'Aim for ' + ex.repMin + '-' + ex.repMax + ' clean reps. Once you hit ' + ex.repMax + '+, push for more.'
+        : ex.plan && !sw ? 'Pick a weight you could lift for about 3 more reps. Log it and your next target will show here.'
         : 'Hit ' + ex.repMin + '-' + ex.repMax + ' reps. Once logged, the coach will start prescribing.';
       wrap.innerHTML = '<div class="po-rx-card"><div class="po-rx-label">' + escape(ex.name) + ' · starting point</div><div class="po-rx-headline">' + head + '</div><span class="po-rx-tag hold">Start here</span><p class="po-rx-reason">' + reason + '</p></div>';
       return;
@@ -2254,6 +2280,48 @@ img, video, canvas, svg { max-width: 100%; }
     const match = state.days.find(d => d.name.toLowerCase() === s.name.toLowerCase());
     if (match) state.filterDay = match.id;
   })();
+
+  // Used by the training plan at the top of the page.
+  const planDay = (id) => 'plan_' + id;
+  function addFromPlan(id, session) {
+    if (!state.days.some(d => d.id === planDay(id))) state.days.push({ id: planDay(id), name: session.name });
+    session.items.filter(x => x.sets).forEach((x) => {
+      const exId = planDay(id) + '_' + x.id;
+      const now = { name: x.name, repMin: x.min || 8, repMax: x.max || Math.max(12, x.min || 0), bw: !!x.bw, step: x.bw ? 1 : x.step };
+      const ex = state.exercises.find(e => e.id === exId);
+      if (ex) Object.assign(ex, now); else state.exercises.push({ id: exId, gym: 'both', day: planDay(id), startWeight: 0, plan: true, ...now });
+    });
+  }
+  window.gymLog = {
+    // Switch the logger to a plan. Days with logged sets stay, and no logs are removed.
+    use(plan) {
+      const before = { days: state.days.slice(), filterDay: state.filterDay, had: new Set(state.exercises.map(e => e.id)) };
+      state.days = state.days.filter(d => state.exercises.some(e => e.day === d.id && (state.logs[e.id] || []).length));
+      const lifts = Object.entries(plan.sessions).filter(([, s]) => s.lift);
+      lifts.forEach(([id, s]) => addFromPlan(id, s));
+      if (!state.days.length) state.days = before.days;
+      state.filterDay = lifts.length ? planDay(lifts[0][0]) : state.days[0].id;
+      state.currentEx = null;
+      saveState(); renderAll();
+      return () => {
+        state.exercises = state.exercises.filter(e => before.had.has(e.id) || (state.logs[e.id] || []).length);
+        state.days = before.days; state.filterDay = before.filterDay; state.currentEx = null;
+        saveState(); renderAll();
+      };
+    },
+    show(id) {
+      if (!state.days.some(d => d.id === planDay(id)) || state.filterDay === planDay(id)) return;
+      state.filterDay = planDay(id); state.currentEx = null; renderAll();
+    },
+    open(id, session, item) {
+      addFromPlan(id, session);
+      state.filterDay = planDay(id); state.currentEx = planDay(id) + '_' + item.id;
+      const ex = state.exercises.find(e => e.id === state.currentEx);
+      if (ex && ex.gym !== 'both') state.filterGym = ex.gym;
+      saveState(); renderAll();
+      $('exSelect').closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+  };
 
   $('exSelect').addEventListener('change', e => {
     state.currentEx = e.target.value; saveState(); renderAll();

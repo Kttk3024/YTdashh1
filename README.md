@@ -23,6 +23,8 @@ Open any `.html` file directly in your browser — no build step, no install.
 | [health.html](health.html) | Supplement / daily stack tracker |
 | [po-water.html](po-water.html) | Water intake tracker |
 | [gym.html](gym.html) | Progressive overload gym tracker |
+| [fitplan.js](fitplan.js), [fitness.js](fitness.js) | Training plan at the top of Fitness, also shown on Calendar and Home |
+| [food.html](food.html) | Calories and protein left today, recipes and meal prep |
 | [finance.html](finance.html) | Finances |
 | [theme.css](theme.css) | Shared colours, fonts and cards |
 | [shell.js](shell.js) | Shared menu |

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A0E1E">
+<title>Food</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
+<script src="shell.js" defer></script>
+<script src="planner.js" defer></script>
+<script src="fitplan.js" defer></script>
+<style>
+.foods { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; }
+.foods .wide { grid-column: 1 / -1; } .foods .col { display: grid; gap: 16px; }
+.left2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; } .left2 b { display: block; font: 500 44px/1.1 var(--font-title); color: var(--wine); } .left2 p { margin: 0 0 9px; font-size: 15px; color: var(--ink-2); }
+.day-nav { display: flex; align-items: center; gap: 10px; } .day-nav p { margin: 0; min-width: 120px; text-align: center; } .day-nav .icon-b { color: var(--ivory); background: rgba(255, 240, 240, 0.14); } .day-nav button:disabled { opacity: 0.35; }
+.add-food { display: grid; grid-template-columns: minmax(0, 1fr) 104px 104px auto; gap: 8px; align-items: end; } .add-food label { font-size: 13.5px; color: var(--ink-2); } .add-food .field { margin-top: 3px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .quick button { min-height: 36px; padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 250, 249, 0.7); color: var(--ink); font-size: 14px; cursor: pointer; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; } .recipes button { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 250, 249, 0.6); color: var(--ink); text-align: left; cursor: pointer; align-content: start; }
+.recipes strong { display: block; font-size: 16px; font-weight: 500; } .recipes span { display: block; margin-top: 4px; font-size: 14px; color: var(--ink-2); }
+.foods .cos-segs { margin-bottom: 14px; background: var(--tint); border-color: transparent; } .foods .cos-segs button { color: var(--ink-2); }
+.foods ol, .dlg ol { margin: 6px 0 0; padding-left: 20px; } .foods ol li, .dlg ol li { margin-bottom: 8px; font-size: 15px; } .dlg h3 { margin: 16px 0 4px; font-size: 15px; font-weight: 500; color: var(--wine); } .dlg ul { margin: 0; padding-left: 18px; columns: 2; font-size: 15px; }
+.foods .muted { margin: 10px 0 0; }
+@media (max-width: 900px) { .foods, .foods .col { grid-template-columns: minmax(0, 1fr); gap: 14px; } .left2 { gap: 14px; } .left2 b { font-size: 36px; } }
+@media (max-width: 560px) { .add-food { grid-template-columns: 1fr 1fr; } .add-food label:first-child, .add-food .btn { grid-column: 1 / -1; } .recipes { grid-template-columns: minmax(0, 1fr); } .foods .cos-segs button { padding: 6px 4px; font-size: 14px; } .dlg ul { columns: 1; } }
+</style>
+</head>
+<body class="cos" data-page="food">
+<header class="cos-head cos-main"><h1>Food</h1>
+  <div class="day-nav"><button class="icon-b" type="button" id="prev" aria-label="Previous day">‹</button><p id="day"></p><button class="icon-b" type="button" id="next" aria-label="Next day">›</button></div></header>
+<main class="cos-main foods">
+  <section class="card-b wide"><div class="card-h"><h2 id="leftTitle"></h2><button class="link-b" type="button" id="target">Change target</button></div>
+    <div class="left2"><div><b id="kLeft"></b><p id="kText"></p><div class="bar-b"><i id="kBar"></i></div></div><div><b id="pLeft"></b><p id="pText"></p><div class="bar-b"><i id="pBar"></i></div></div></div>
+    <p class="muted" id="note"></p></section>
+  <div class="col" id="eatCol">
+    <section class="card-b"><div class="card-h"><h2>What I ate</h2></div>
+      <form class="add-food" id="add"><label>Food<input class="field" id="fName" maxlength="80" autocomplete="off" placeholder="e.g. Flat white"></label><label>Calories<input class="field" id="fKcal" type="number" inputmode="numeric" min="0" max="5000"></label><label>Protein (g)<input class="field" id="fProt" type="number" inputmode="decimal" min="0" max="300" step="any"></label><button class="btn" type="submit">Add</button></form>
+      <p class="auth-error" id="addError" role="alert"></p><div id="eaten"></div><div class="quick" id="recent"></div></section>
+  </div>
+  <section class="card-b" id="menuCard"><div class="card-h"><h2 id="menuTitle"></h2><button class="link-b" type="button" id="editMenu">Edit menu</button></div><p class="muted" id="menuSum" style="margin:-4px 0 4px"></p><div id="menu"></div></section>
+  <section class="card-b wide" id="recipeCard"><div class="card-h"><h2>Recipes</h2><button class="link-b" type="button" id="newRecipe">Add a recipe</button></div>
+    <div class="cos-segs" id="kinds"></div><div class="recipes" id="recipes"></div></section>
+  <section class="card-b wide" id="prepCard"><div class="card-h"><h2>Weekly meal prep</h2><div style="display:flex;gap:16px"><button class="link-b" type="button" id="editPrep">Edit</button><button class="link-b" type="button" id="shop">Shopping list</button></div></div><ol id="prep"></ol></section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const P = window.planner, F = window.fitplan, el = P.el, $ = (id) => document.getElementById(id), n = (v) => Math.round(v).toLocaleString();
+  let at = P.today(), today = at, kind = 'breakfast';
+  const food = () => (F.plan() || {}).food || null;
+  const facts = (r) => n(r.kcal) + ' kcal, ' + n(r.protein) + ' g protein';
+
+  function log(x) {
+    const id = P.uid();
+    P.put('food', { id, date: at, name: x.name, kcal: Math.round(x.kcal), protein: Math.round((x.protein || 0) * 10) / 10, made: Date.now() });
+    P.toast('Added ' + x.name, () => P.remove('food', id));
+  }
+  function edit(x) {
+    const num = (v) => el('input', { class: 'field', type: 'number', min: 0, step: 'any', value: v });
+    const f = { name: el('input', { class: 'field', value: x.name, required: true, maxLength: 80 }), kcal: num(x.kcal), protein: num(x.protein || 0) };
+    P.dialog('Edit food', [P.row('Food', f.name), el('div', { class: 'form-2' }, P.row('Calories', f.kcal), P.row('Protein (g)', f.protein))], {
+      save() { if (!f.name.value.trim() || f.kcal.value === '') return false; P.put('food', { ...x, name: f.name.value.trim(), kcal: Math.round(+f.kcal.value), protein: +f.protein.value || 0 }); },
+      remove() { P.remove('food', x.id); P.toast('Removed', () => P.put('food', x)); },
+    });
+  }
+  function recipe(r) {
+    const many = P.select([1, 2, 3, 4, 6].map(x => [String(x), x === 1 ? '1 portion' : x + ' portions']), String([1, 2, 3, 4, 6].includes(r.makes) ? r.makes : 1)), list = el('ul');
+    const draw = () => list.replaceChildren(...r.items.map(i => el('li', { text: (i.grams ? n(i.grams * many.value) + ' g ' : '') + i.name + (i.name === 'eggs' && i.grams ? ' (about ' + n(i.grams * many.value / 55) + ')' : '') })));
+    many.addEventListener('change', draw); draw();
+    P.dialog(r.name, [el('p', { class: 'muted', style: 'margin:-8px 0 14px', text: facts(r) + ' per portion. ' + r.minutes + ' minutes.' }), P.row('Make', many), el('h3', { text: 'Ingredients' }), list, el('h3', { text: 'Method' }), el('ol', {}, r.steps.map(s => el('li', { text: s }))), r.keep && el('p', { class: 'muted', text: r.keep }),
+      el('button', { type: 'button', class: 'link-b', style: 'margin-top:12px', text: 'Edit this recipe', onclick: (e) => { e.target.closest('dialog').close(); editRecipe(r); } })],
+      at > today ? {} : { saveLabel: 'I ate this', save() { log(r); } });
+  }
+  const lines = (v) => v.split('\n').map(s => s.trim()).filter(Boolean);
+  function editRecipe(r) {
+    const f = food(), num = (v) => el('input', { class: 'field', type: 'number', min: 0, value: v == null ? '' : v }), area = (v, rows) => el('textarea', { class: 'field', rows, value: v });
+    const x = { name: el('input', { class: 'field', value: r.name || '', required: true, maxLength: 80 }), meal: P.select([['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snack']], r.meal || kind), kcal: num(r.kcal), protein: num(r.protein), minutes: num(r.minutes), makes: num(r.makes || 1),
+      items: area((r.items || []).map(i => (i.grams ? i.grams + ' g ' : '') + i.name).join('\n'), 6), steps: area((r.steps || []).join('\n'), 5), keep: el('input', { class: 'field', value: r.keep || '', maxLength: 200 }) };
+    const error = el('p', { class: 'auth-error', role: 'alert' });
+    P.dialog(r.id ? 'Edit recipe' : 'New recipe', [P.row('Name', x.name), el('div', { class: 'form-2' }, P.row('Calories per portion', x.kcal), P.row('Protein (g)', x.protein), P.row('Meal', x.meal), P.row('Minutes', x.minutes)),
+      P.row('Ingredients for one portion, one per line (e.g. 150 g chicken breast)', x.items), P.row('Method, one step per line', x.steps), P.row('Portions you usually make', x.makes), P.row('Storage', x.keep),
+      r.id && el('p', { class: 'muted', text: 'If you change the ingredients, update the calories too. They don’t change by themselves.' }), error], {
+      save() {
+        if (!x.name.value.trim() || !(+x.kcal.value > 0)) { error.textContent = 'Add a name and the calories. A rough guess is fine.'; return false; }
+        const next = { id: r.id || 'my-' + P.uid(), name: x.name.value.trim(), meal: x.meal.value, kcal: Math.round(+x.kcal.value), protein: Math.round(+x.protein.value) || 0, minutes: Math.round(+x.minutes.value) || 5, makes: Math.max(1, Math.round(+x.makes.value) || 1), keep: x.keep.value.trim(), steps: lines(x.steps.value),
+          items: lines(x.items.value).map((s) => { const m = /^([\d.]+)\s*(?:g|ml)\s+(.+)$/i.exec(s); return m ? { name: m[2], grams: +m[1] } : { name: s, grams: 0 }; }) };
+        kind = next.meal;
+        P.toast(r.id ? 'Recipe saved' : 'Recipe added', F.setFood({ recipes: r.id ? f.recipes.map(o => (o.id === r.id ? next : o)) : f.recipes.concat(next) }));
+      },
+      remove: r.id ? () => P.toast('Recipe deleted', F.setFood({ recipes: f.recipes.filter(o => o.id !== r.id) })) : null,
+    });
+  }
+  function editMenu() {
+    const f = food(), k = at, name = P.DAYS[P.parse(k).getDay()], options = ['breakfast', 'lunch', 'dinner', 'snack'].flatMap(m => f.recipes.filter(r => r.meal === m)).map(r => [r.id, r.name + ' (' + n(r.kcal) + ')']);
+    const box = el('div'), sum = el('p', { class: 'muted' }), scope = P.select([['day', 'Just ' + P.short(k)], ['all', 'Every ' + name]], 'day');
+    const ids = () => [...box.querySelectorAll('select')].map(s => s.value);
+    const total = () => { const rs = ids().map(id => f.recipes.find(r => r.id === id)), t = F.target(k); sum.textContent = 'Total: ' + n(rs.reduce((s, r) => s + r.kcal, 0)) + ' kcal, ' + n(rs.reduce((s, r) => s + r.protein, 0)) + ' g protein. Your target is ' + n(t.kcal) + ' kcal and ' + n(t.protein) + ' g.'; };
+    const line = (id) => { const s = P.select(options, id); s.setAttribute('aria-label', 'Meal'); s.addEventListener('change', total); const row = el('div', { style: 'display:flex;gap:8px;margin-bottom:8px' }, s, el('button', { type: 'button', class: 'icon-b', text: '×', 'aria-label': 'Remove', onclick: () => { row.remove(); total(); } })); return row; };
+    box.append(...F.menu(k).map(r => line(r.id))); total();
+    P.dialog(name + '’s menu', [box, el('button', { type: 'button', class: 'link-b', text: 'Add a meal or snack', onclick: () => { box.append(line(options[0][0])); total(); } }), el('div', { style: 'margin:12px 0' }, sum), P.row('Use this', scope)], {
+      save() { P.toast('Menu saved', F.setMenu(k, ids(), scope.value === 'all')); },
+    });
+  }
+  function editPrep() {
+    const box = el('textarea', { class: 'field', rows: 12, value: food().prep.join('\n') });
+    P.dialog('Edit meal prep', [P.row('One step per line', box)], { save() { P.toast('Meal prep saved', F.setFood({ prep: lines(box.value) })); } });
+  }
+  function shopping() {
+    const f = food(), sum = {};
+    // The next seven days, including any one-day changes.
+    [0, 1, 2, 3, 4, 5, 6].forEach(d => F.menu(P.addDays(today, d)).forEach(r => r.items.forEach((i) => { sum[i.name] = (sum[i.name] || 0) + i.grams; })));
+    const list = Object.entries(sum).sort((a, b) => a[0].localeCompare(b[0])).map(([name, g]) => name[0].toUpperCase() + name.slice(1) + (!g ? '' : ': ') + (!g ? '' : name === 'eggs' ? Math.ceil(g / 55) : g >= 1000 ? (g / 1000).toFixed(1) + ' kg' : Math.ceil(g / 5) * 5 + ' g'));
+    P.dialog('Shopping list', [el('p', { class: 'muted', text: 'What you need for your menu over the next 7 days. Meat, fish, rice and pasta are raw or dry weights. Buy extra if you want portions for the freezer.' }), el('ul', { style: 'margin-top:12px' }, list.map(t => el('li', { text: t })))], {
+      saveLabel: 'Copy list', save() { navigator.clipboard.writeText(list.join('\n')).then(() => P.toast('Copied. Paste it into Notes or Reminders.'), () => P.toast('Could not copy on this device.')); },
+    });
+  }
+  function target() {
+    const t = F.target(at) || { kcal: 2000, protein: 100 }, num = (v) => el('input', { class: 'field', type: 'number', value: v }), k = num(t.kcal), p = num(t.protein), error = el('p', { class: 'auth-error', role: 'alert' });
+    P.dialog('Daily target', [el('div', { class: 'form-2' }, P.row('Calories', k), P.row('Protein (g)', p)), el('p', { class: 'muted', text: 'Change it by about 100 to 200 at a time, then wait two weeks.' }), t.own && F.plan() && el('button', { type: 'button', class: 'link-b', text: 'Go back to my plan’s target', onclick: (e) => { P.remove('foodset', 'target'); e.target.closest('dialog').close(); } }), error], {
+      save() {
+        if (+k.value < 1500 || +k.value > 4000) { error.textContent = +k.value < 1500 ? 'That is too low to train, study and build muscle on. Use at least 1,500, or ask your GP or a dietitian.' : 'Use a number up to 4,000.'; return false; }
+        if (+p.value < 40 || +p.value > 300) { error.textContent = 'Protein should be between 40 and 300 g.'; return false; }
+        P.put('foodset', { id: 'target', kcal: Math.round(+k.value), protein: Math.round(+p.value) });
+      },
+    });
+  }
+
+  function render() {
+    if (P.today() !== today) { if (at === today) at = P.today(); today = P.today(); }
+    const f = food(), t = F.target(at), e = F.eaten(at);
+    $('day').textContent = at === today ? 'Today' : P.dueLabel(at);
+    const ahead = at > today;                       // look ahead to plan meals
+    $('next').disabled = at >= P.addDays(today, 7);
+    $('eatCol').hidden = ahead;
+    $('menuCard').classList.toggle('wide', ahead);
+    $('leftTitle').textContent = at === today ? 'Left for today' : P.long(at);
+    if (t) {
+      const kl = t.kcal - e.kcal, pl = Math.max(0, t.protein - e.protein);
+      $('kLeft').textContent = n(Math.abs(kl)); $('kText').textContent = (kl >= 0 ? 'calories left. ' : 'calories over. ') + n(e.kcal) + ' eaten of ' + n(t.kcal);
+      $('pLeft').textContent = pl ? n(pl) + ' g' : 'Done'; $('pText').textContent = (pl ? 'protein to go. ' : 'Protein target reached. ') + n(e.protein) + ' g of ' + n(t.protein) + ' g';
+      $('kBar').style.width = Math.min(100, e.kcal / t.kcal * 100) + '%'; $('pBar').style.width = Math.min(100, e.protein / t.protein * 100) + '%';
+      const week = [1, 2, 3, 4, 5, 6, 7].map(i => F.eaten(P.addDays(today, -i))).filter(d => d.items.length > 2), avg = week.length ? week.reduce((s, d) => s + d.kcal, 0) / week.length : 0;
+      $('note').textContent = kl < 0 ? 'One day over makes no real difference. Eat normally tomorrow, with no need to make up for it.'
+        : week.length >= 3 && avg < t.kcal - 300 ? 'You have averaged ' + n(avg) + ' calories lately, well under your target. Eating more will help you train, study and build muscle.'
+        : t.extra ? 'You have extra calories this week because of your exams. Add a snack or a bigger dinner.' : '';
+    } else { $('kLeft').textContent = n(e.kcal); $('kText').textContent = 'calories eaten. Set a target to see what is left.'; $('pLeft').textContent = n(e.protein) + ' g'; $('pText').textContent = 'protein eaten'; $('note').textContent = 'Add your training plan on the Fitness page to get your target, menu and recipes.'; }
+    $('eaten').replaceChildren(...(e.items.length ? e.items.map(x => el('div', { class: 'row-b' }, el('button', { type: 'button', class: 'row-t', text: x.name, onclick: () => edit(x) }), el('span', { class: 'row-m', text: n(x.kcal) + ' kcal' + (x.protein ? ', ' + n(x.protein) + ' g' : '') }))) : [el('p', { class: 'empty-b', text: 'Nothing added yet.' })]));
+    const known = new Set((f ? f.recipes : []).map(r => r.name)), seen = new Set();
+    const recent = P.list('food').sort((a, b) => (b.made || 0) - (a.made || 0)).filter(x => !known.has(x.name) && !seen.has(x.name) && seen.add(x.name)).slice(0, 6);
+    $('recent').replaceChildren(...recent.map(x => el('button', { type: 'button', text: '+ ' + x.name, 'aria-label': 'Add ' + x.name + ' again', onclick: () => log(x) })));
+    ['menuCard', 'recipeCard', 'prepCard'].forEach((id) => { $(id).hidden = !f; });
+    if (!f) return;
+    const menu = F.menu(at), sum = (k) => menu.reduce((s, r) => s + r[k], 0);
+    $('menuTitle').textContent = P.DAYS[P.parse(at).getDay()] + '’s menu';
+    $('menuSum').textContent = n(sum('kcal')) + ' kcal, ' + n(sum('protein')) + ' g protein' + (P.find('foodday', at) ? '. Changed for this day' : '');
+    $('menu').replaceChildren(...menu.map(r => el('div', { class: 'row-b' }, el('button', { type: 'button', class: 'row-t', onclick: () => recipe(r) }, r.name, el('span', { class: 'ev-sub', text: facts(r) })), !ahead && el('button', { type: 'button', class: 'btn-2', text: 'I ate this', 'aria-label': 'I ate ' + r.name, onclick: () => log(r) }))), ...(menu.length ? [] : [el('p', { class: 'empty-b', text: 'Nothing planned. Tap Edit menu to add meals.' })]));
+    $('kinds').replaceChildren(...[['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner'], ['snack', 'Snacks']].map(([id, t2]) => el('button', { type: 'button', 'aria-pressed': String(kind === id), text: t2, onclick: () => { kind = id; render(); } })));
+    $('recipes').replaceChildren(...f.recipes.filter(r => r.meal === kind).map(r => el('button', { type: 'button', onclick: () => recipe(r) }, el('strong', { text: r.name }), el('span', { text: facts(r) }), el('span', { text: r.minutes + ' min' + (r.makes > 1 ? ', good for batch cooking' : '') }))));
+    $('prep').replaceChildren(...f.prep.map(s => el('li', { text: s })));
+  }
+  $('add').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('fName').value.trim(), k = $('fKcal').value;
+    $('addError').textContent = k === '' ? 'Add the calories. A rough guess is fine.' : '';
+    if (k === '') { $('fKcal').focus(); return; }
+    log({ name: name || 'Food', kcal: +k, protein: +$('fProt').value || 0 });
+    $('add').reset(); $('fName').focus();
+  };
+  $('prev').onclick = () => { at = P.addDays(at, -1); render(); };
+  $('next').onclick = () => { if (at < P.addDays(today, 7)) { at = P.addDays(at, 1); render(); } };
+  $('target').onclick = target; $('shop').onclick = shopping; $('editMenu').onclick = editMenu; $('editPrep').onclick = editPrep; $('newRecipe').onclick = () => editRecipe({});
+  render();
+  window.addEventListener('planner-changed', render);
+});
+</script>
+</body>
+</html>

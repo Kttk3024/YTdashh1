@@ -15,6 +15,7 @@
 <script src="shell.js" defer></script>
 <script src="planner.js" defer></script>
 <script src="calendar-feed.js" defer></script>
+<script src="fitplan.js" defer></script>
 <style>
 .cal-top { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .cal-top h2 { margin: 0; min-width: 190px; text-align: center; font: 500 24px/1.2 var(--font-title); }
@@ -207,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dragging) return;
     $('vWeek').setAttribute('aria-pressed', ui.view === 'week');
     $('vMonth').setAttribute('aria-pressed', ui.view === 'month');
-    $('chips').replaceChildren(...P.CALENDARS.filter(c => !c.auto || (c.id === 'exams' ? P.list('exams').length : window.calendarFeed.count())).map(c => el('button', { type: 'button', 'aria-pressed': String(!ui.off.includes(c.id)), onclick: () => { ui.off = ui.off.includes(c.id) ? ui.off.filter(x => x !== c.id) : ui.off.concat(c.id); saveUi(); render(); } },
+    $('chips').replaceChildren(...P.CALENDARS.filter(c => !c.auto || (c.id === 'exams' ? P.list('exams').length || window.fitplan.plan() : window.calendarFeed.count())).map(c => el('button', { type: 'button', 'aria-pressed': String(!ui.off.includes(c.id)), onclick: () => { ui.off = ui.off.includes(c.id) ? ui.off.filter(x => x !== c.id) : ui.off.concat(c.id); saveUi(); render(); } },
       el('span', { class: 'dot', style: 'background:' + c.dot }), c.name)));
     $('view').replaceChildren(ui.view === 'week' ? week() : month());
   }

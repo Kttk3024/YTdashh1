@@ -15,6 +15,7 @@
 <script src="shell.js" defer></script>
 <script src="planner.js" defer></script>
 <script src="calendar-feed.js" defer></script>
+<script src="fitplan.js" defer></script>
 <script src="study.js" defer></script>
 <style>
 .home { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
@@ -85,12 +86,15 @@
     <section class="card-b">
       <div class="card-h"><h2>Schedule</h2><a class="link-b" href="calendar.html">Open</a></div>
       <div id="schedule"></div>
+      <p class="muted" id="bed" style="margin:12px 0 0"></p>
     </section>
     <section class="card-b">
       <div class="daily-row"><h2 style="margin:0;font-size:16px;font-weight:500">Water</h2><div><button class="icon-b" type="button" id="waterLess" aria-label="Remove one drink">−</button><button class="icon-b" type="button" id="waterMore" aria-label="Add one drink">+</button></div></div>
       <p class="big" id="water"></p><div class="bar-b"><i id="waterBar"></i></div>
       <div class="daily-row" style="margin-top:20px"><h2 style="margin:0;font-size:16px;font-weight:500">Stack</h2><a class="link-b" href="health.html">Open</a></div>
       <p class="big" id="stack"></p><div class="bar-b"><i id="stackBar"></i></div>
+      <div id="foodBox" hidden><div class="daily-row" style="margin-top:20px"><h2 style="margin:0;font-size:16px;font-weight:500">Food</h2><a class="link-b" href="food.html">Open</a></div>
+      <p class="big" id="food"></p><div class="bar-b"><i id="foodBar"></i></div></div>
     </section>
   </div>
   <section class="card-b col-goals">
@@ -212,6 +216,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // ----- Schedule, goals, daily -----
   function schedule() {
     const evs = P.eventsOn(P.today());
+    $('bed').textContent = window.fitplan.tonight();
     $('schedule').replaceChildren(...(evs.length ? evs.map(e => el('div', { class: 'row-b', style: 'align-items:flex-start' },
       el('span', { class: 'ev-time', text: e.start ? P.time(e.start) : 'All day' }),
       el('button', { type: 'button', class: 'row-t', onclick: () => P.editEvent(e) }, e.title,
@@ -246,6 +251,9 @@ document.addEventListener('DOMContentLoaded', () => {
     $('waterBar').style.width = pct(w);
     $('stack').textContent = s.total ? s.done + ' of ' + s.total + ' taken' : 'Not set up yet';
     $('stackBar').style.width = pct(s);
+    const f = window.fitplan.target(P.today()), ate = window.fitplan.eaten(P.today());
+    $('foodBox').hidden = !f;
+    if (f) { $('food').textContent = Math.max(0, f.kcal - ate.kcal).toLocaleString() + ' kcal left'; $('foodBar').style.width = Math.min(100, ate.kcal / f.kcal * 100) + '%'; }
   }
   const drink = (n) => () => { window.dashDaily.addWater(n); daily(); };
   $('waterMore').onclick = drink(1);

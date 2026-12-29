@@ -15,6 +15,7 @@
 <script src="shell.js" defer></script>
 <script src="planner.js" defer></script>
 <script src="study.js" defer></script>
+<script src="fitplan.js" defer></script>
 <style>
 .study { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
 .study .wide { grid-column: 1 / -1; }
@@ -37,6 +38,7 @@
     <div id="tasks"></div>
   </section>
   <div class="side">
+    <section class="card-b" id="timesCard" hidden><div class="card-h"><h2>Study time</h2><span>Tap a day to change it</span></div><div id="times"></div></section>
     <section class="card-b"><div class="card-h"><h2>Progress</h2></div><div id="progress"></div></section>
     <section class="card-b prof">
       <div class="card-h"><h2>LPC professor</h2></div>
@@ -64,6 +66,13 @@ document.addEventListener('DOMContentLoaded', () => {
       ...(open.length ? [] : [el('p', { class: 'empty-b', text: 'No study tasks waiting.' })]),
       ...(done.length ? [el('button', { type: 'button', class: 'link-b', style: 'margin-top:14px', text: (showDone ? 'Hide' : 'Show') + ' finished (' + done.length + ')', onclick: () => { showDone = !showDone; render(); } })] : []),
       ...(showDone ? done.map(S.taskRow) : []));
+    const F = window.fitplan, plan = F.plan(), from = plan && plan.start > t ? plan.start : t;
+    const days = plan ? [0, 1, 2, 3, 4, 5, 6].map(i => P.addDays(from, i)).filter(k => F.inside(plan, k)) : [];
+    $('timesCard').hidden = !days.length;
+    $('times').replaceChildren(...days.map((k) => {
+      const s = F.studyTime(k);
+      return el('div', { class: 'row-b' }, el('button', { type: 'button', class: 'row-t', text: P.DAYS[P.parse(k).getDay()].slice(0, 3) + ', ' + P.short(k), onclick: () => F.editStudy(k) }), el('span', { class: 'row-m', text: s ? F.span(s) : 'No study' }));
+    }));
     const bars = S.exams().map((e) => {
       const all = P.list('study').filter(x => x.exam === e.id), n = all.filter(x => x.done).length;
       return all.length ? el('div', { class: 'prog' }, el('p', {}, e.title, el('span', { text: n + ' of ' + all.length })), el('div', { class: 'bar-b' }, el('i', { style: 'width:' + n / all.length * 100 + '%' }))) : null;

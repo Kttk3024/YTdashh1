@@ -50,7 +50,7 @@
   }
   // Forget deletions after 90 days.
   function tidy() {
-    ['tasks', 'events', 'goals', 'notes', 'vision', 'week', 'needs', 'exams', 'study', 'feeds'].forEach((name) => {
+    ['tasks', 'events', 'goals', 'notes', 'vision', 'week', 'needs', 'exams', 'study', 'feeds', 'fitday', 'food', 'foodday'].forEach((name) => {
       const all = raw(name);
       const keep = all.filter(x => !(x.del && x.u < Date.now() - 90 * DAY));
       if (keep.length !== all.length) write(name, keep);
@@ -170,7 +170,7 @@
     { id: 'work', name: 'Work', dot: '#5D7FA8', bg: '#DFE6EE' },
     { id: 'workouts', name: 'Workouts', dot: '#C0586F', bg: '#F6DEE0' },
     // Filled in automatically, so not offered when adding an event.
-    { id: 'exams', name: 'Exams', dot: '#12818A', bg: '#D9ECEC', auto: true },
+    { id: 'exams', name: 'Study', dot: '#12818A', bg: '#D9ECEC', auto: true },
     { id: 'iphone', name: 'iPhone', dot: '#C7792B', bg: '#F8E5D2', auto: true },
   ];
   const calendar = (id) => CALENDARS.find(c => c.id === id) || CALENDARS[0];
@@ -180,7 +180,7 @@
       return { id: x.id, title: x.title, date: k, start: timed ? x.time : '', end: timed ? x.finish : '', cal: 'exams', ro: true };
     });
     const feed = window.calendarFeed ? window.calendarFeed.on(k) : [];
-    return list('events').filter(e => repeatsOn(e.date, e.repeat, k)).concat(exams, feed)
+    return list('events').filter(e => repeatsOn(e.date, e.repeat, k)).concat(exams, feed, window.fitplan ? window.fitplan.on(k) : [])
       .sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   }
   const minutes = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
@@ -190,7 +190,7 @@
     return (h % 12 || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? ' AM' : ' PM');
   }
   function editEvent(ev) {
-    if (ev.ro) { if (ev.cal === 'exams') location.href = 'study.html'; else window.calendarFeed.details(ev); return; }
+    if (ev.ro) { if (ev.id.startsWith('study:')) window.fitplan.editStudy(ev.date); else if (ev.cal === 'exams') location.href = 'study.html'; else if (ev.cal === 'workouts') location.href = 'gym.html'; else window.calendarFeed.details(ev); return; }
     const isNew = !ev.id;
     const f = {
       title: el('input', { class: 'field', value: ev.title || '', required: true, maxLength: 200 }),
