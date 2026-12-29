@@ -2615,7 +2615,7 @@ img, video, canvas, svg { max-width: 100%; }
   // WEIGHT TRACKER + COMPOSITION ESTIMATE + PROGRESS PHOTOS
   // All persisted to localStorage:
   //   po_coach_weights : [{ dateKey:'YYYY-MM-DD', weight:Number }]
-  //   po_coach_photos  : [{ id, dataUrl, dateKey, weight }]
+  //   po_coach_photos  : [{ id, url | dataUrl, dateKey, weight }]
   // ============================================================
   const WT_KEY = 'po_coach_weights';
   const PHOTO_KEY = 'po_coach_photos';
@@ -2989,6 +2989,23 @@ img, video, canvas, svg { max-width: 100%; }
       img.src = dataUrl;
     });
   }
+  // Upload a photo to the public progress-photos bucket. Returns its URL,
+  // or null if cloud sync is off or the upload fails (photo stays local).
+  async function uploadPhotoToStorage(dataUrl) {
+    if (!pcSupa) return null;
+    try {
+      const res = await fetch(dataUrl);
+      const blob = await res.blob();
+      const filename = 'photo_' + Date.now() + '_' +
+        Math.random().toString(36).slice(2, 10) + '.jpg';
+      const { error } = await pcSupa.storage
+        .from('progress-photos')
+        .upload(filename, blob, { contentType: 'image/jpeg', upsert: false });
+      if (error) return null;
+      const { data } = pcSupa.storage.from('progress-photos').getPublicUrl(filename);
+      return data ? data.publicUrl : null;
+    } catch (e) { return null; }
+  }
   function photoFmtDate(key) {
     const d = wtParseKey(key);
     const mons = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -3005,7 +3022,7 @@ img, video, canvas, svg { max-width: 100%; }
     } else {
       grid.innerHTML = photos.map(p =>
         '<button class="wt-photo-card" data-id="' + p.id + '" type="button">' +
-          '<img src="' + p.dataUrl + '" alt="">' +
+          '<img src="' + (p.url || p.dataUrl) + '" alt="">' +
           '<div class="wt-photo-overlay"></div>' +
           '<div class="wt-photo-meta">' +
             '<span class="wt-photo-date">' + photoFmtDate(p.dateKey) + '</span>' +
@@ -3046,6 +3063,17 @@ img, video, canvas, svg { max-width: 100%; }
       }
     }
     photosRender();
+    // Upload in the background, then swap the local image for its URL.
+    uploadPhotoToStorage(entry.dataUrl).then((url) => {
+      if (!url) return;
+      const e = photos.find(p => p.id === id);
+      if (!e) return;
+      e.url = url;
+      delete e.dataUrl;
+      pcUnpushedPhotoIds.add(id);
+      photosSave();
+      photosRender();
+    });
   }
   function fileToPhoto(file) {
     const r = new FileReader();
@@ -3130,7 +3158,7 @@ img, video, canvas, svg { max-width: 100%; }
     const p = photos.find(x => x.id === id);
     if (!p) return;
     activePhotoId = id;
-    $('wtViewerImg').src = p.dataUrl;
+    $('wtViewerImg').src = p.url || p.dataUrl;
     $('wtViewerDate').textContent = photoFmtDate(p.dateKey).toUpperCase();
     $('wtViewerWeight').textContent = p.weight || '—';
     $('wtViewer').dataset.mode = 'single';
@@ -3180,8 +3208,8 @@ img, video, canvas, svg { max-width: 100%; }
     if (!A || !B) return;
     activePhotoId = activeId;
     comparePhotoId = otherId;
-    $('wtCmpImgA').src = A.dataUrl;
-    $('wtCmpImgB').src = B.dataUrl;
+    $('wtCmpImgA').src = A.url || A.dataUrl;
+    $('wtCmpImgB').src = B.url || B.dataUrl;
     $('wtCmpMetaA').textContent = photoFmtDate(A.dateKey) + ' · ' + (A.weight || '—');
     $('wtCmpMetaB').textContent = photoFmtDate(B.dateKey) + ' · ' + (B.weight || '—');
     // Headline — date arrow + weight delta
@@ -3290,22 +3318,39 @@ img, video, canvas, svg { max-width: 100%; }
   // JSON of the last state we sent or received — used to ignore
   // realtime echoes of our own pushes so we don't infinite-loop.
   let pcLastSyncedJson = null;
+  // Nothing is pushed until the cloud copy has been read once, so a new
+  // device can't overwrite the cloud with its empty state.
+  let pcReady = false;
+  // Photos that have a URL but aren't in the cloud list yet.
+  const pcUnpushedPhotoIds = new Set();
+  // Postgres jsonb reorders keys, so compare with sorted keys.
+  function pcStable(v) {
+    if (Array.isArray(v)) return '[' + v.map(pcStable).join(',') + ']';
+    if (v && typeof v === 'object') {
+      return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + pcStable(v[k])).join(',') + '}';
+    }
+    return JSON.stringify(v);
+  }
 
   const _pcOrigSet = localStorage.setItem.bind(localStorage);
   const _pcOrigRemove = localStorage.removeItem.bind(localStorage);
   // Wrap setItem/removeItem so a sync-side error can NEVER prevent the
   // underlying write from happening. The original call always runs;
   // any error in the sync scheduling is swallowed.
-  localStorage.setItem = function(k, v) {
-    _pcOrigSet(k, v);
+  // Patched on the prototype: assigning localStorage.setItem directly just
+  // stores an item named "setItem" in Chrome.
+  const _pcProtoSet = Storage.prototype.setItem;
+  const _pcProtoRemove = Storage.prototype.removeItem;
+  Storage.prototype.setItem = function(k, v) {
+    _pcProtoSet.call(this, k, v);
     try {
-      if (!pcSuppressSync && PC_SYNCED_KEYS.indexOf(k) !== -1) pcSchedulePush();
+      if (this === window.localStorage && !pcSuppressSync && PC_SYNCED_KEYS.indexOf(k) !== -1) pcSchedulePush();
     } catch (e) {}
   };
-  localStorage.removeItem = function(k) {
-    _pcOrigRemove(k);
+  Storage.prototype.removeItem = function(k) {
+    _pcProtoRemove.call(this, k);
     try {
-      if (!pcSuppressSync && PC_SYNCED_KEYS.indexOf(k) !== -1) pcSchedulePush();
+      if (this === window.localStorage && !pcSuppressSync && PC_SYNCED_KEYS.indexOf(k) !== -1) pcSchedulePush();
     } catch (e) {}
   };
 
@@ -3314,7 +3359,15 @@ img, video, canvas, svg { max-width: 100%; }
     for (const k of PC_SYNCED_KEYS) {
       const v = localStorage.getItem(k);
       if (v == null) continue;
-      try { out[k] = JSON.parse(v); } catch {}
+      let val;
+      try { val = JSON.parse(v); } catch { continue; }
+      // Only uploaded photos sync; base64 images stay on this device.
+      if (k === 'po_coach_photos' && Array.isArray(val)) {
+        val = val
+          .filter((p) => p && p.url)
+          .map((p) => ({ id: p.id, url: p.url, dateKey: p.dateKey, weight: p.weight }));
+      }
+      out[k] = val;
     }
     return out;
   }
@@ -3349,6 +3402,22 @@ img, video, canvas, svg { max-width: 100%; }
     let changed = false;
     try {
       for (const k of PC_SYNCED_KEYS) {
+        // Keep local photos that aren't in the cloud list yet.
+        if (k === 'po_coach_photos') {
+          let localPhotos = [];
+          try { localPhotos = JSON.parse(localStorage.getItem(k) || '[]'); } catch {}
+          const remotePhotos = Array.isArray(remote[k]) ? remote[k] : [];
+          const remoteIds = new Set(remotePhotos.map((p) => p && p.id));
+          const localOnly = localPhotos.filter((p) =>
+            p && !remoteIds.has(p.id) && (!p.url || pcUnpushedPhotoIds.has(p.id)));
+          // Newest first, as the gallery and Compare expect.
+          const merged = [...localOnly, ...remotePhotos]
+            .sort((a, b) => String(b.dateKey).localeCompare(String(a.dateKey)));
+          if (pcStable(localPhotos) !== pcStable(merged)) {
+            try { _pcOrigSet(k, JSON.stringify(merged)); changed = true; } catch {}
+          }
+          continue;
+        }
         if (k in remote) {
           const incoming = JSON.stringify(remote[k]);
           const local = localStorage.getItem(k);
@@ -3378,9 +3447,9 @@ img, video, canvas, svg { max-width: 100%; }
   }
 
   async function pcPushNow() {
-    if (!pcSupa) return;
+    if (!pcSupa || !pcReady) return;
     const state = pcCollectState();
-    const json = JSON.stringify(state);
+    const json = pcStable(state);
     if (json === pcLastSyncedJson) return;
     try {
       const { error } = await pcSupa
@@ -3389,7 +3458,10 @@ img, video, canvas, svg { max-width: 100%; }
           { key: APP_KEY, data: state, updated_at: new Date().toISOString() },
           { onConflict: 'key' }
         );
-      if (!error) pcLastSyncedJson = json;
+      if (!error) {
+        pcLastSyncedJson = json;
+        (state.po_coach_photos || []).forEach((p) => pcUnpushedPhotoIds.delete(p.id));
+      }
     } catch (_) {}
   }
 
@@ -3402,9 +3474,9 @@ img, video, canvas, svg { max-width: 100%; }
   // Backup push on unload via fetch keepalive so a fast refresh
   // doesn't lose the latest change before the debounced push fires.
   function pcFlushPushOnUnload() {
-    if (!pcSupa) return;
+    if (!pcSupa || !pcReady) return;
     const state = pcCollectState();
-    const json = JSON.stringify(state);
+    const json = pcStable(state);
     if (json === pcLastSyncedJson) return;
     try {
       fetch(SUPABASE_URL + '/rest/v1/app_state?on_conflict=key', {
@@ -3432,8 +3504,10 @@ img, video, canvas, svg { max-width: 100%; }
     try {
       const { data, error } = await pcSupa
         .from('app_state').select('data').eq('key', APP_KEY).maybeSingle();
+      if (error) console.warn('Cloud sync: load failed:', error.message);
+      else pcReady = true;
       if (!error && data && data.data && Object.keys(data.data).length > 0) {
-        pcLastSyncedJson = JSON.stringify(data.data);
+        pcLastSyncedJson = pcStable(data.data);
         pcMaybeApplyRemote(data.data);
       } else if (Object.keys(pcCollectState()).length > 0) {
         pcSchedulePush();
@@ -3447,7 +3521,7 @@ img, video, canvas, svg { max-width: 100%; }
         filter: 'key=eq.' + APP_KEY,
       }, (payload) => {
         if (!payload.new || !payload.new.data) return;
-        const incoming = JSON.stringify(payload.new.data);
+        const incoming = pcStable(payload.new.data);
         if (incoming === pcLastSyncedJson) return; // echo of our own push
         pcLastSyncedJson = incoming;
         pcMaybeApplyRemote(payload.new.data);
