@@ -18,6 +18,8 @@ Contact: rowan.wisere@gmail.com
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0b">
 <title>Water Coach</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="sync.js" defer></script>
 <script src="topbar.js" defer></script>
 
 <!-- =============================================================
@@ -1090,6 +1092,12 @@ html, body {
 
   // BOOT
   renderAll();
+
+  // Re-render when synced data or another tab changes storage.
+  window.addEventListener('storage', () => {
+    state = loadState();
+    renderAll();
+  });
 })();
 </script>
 <style>
@@ -1113,5 +1121,22 @@ html, body {
 }
 </style>
 
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  // Embedded in health.html: the parent page owns sync.
+  try { if (window.self !== window.top) return; } catch (e) { return; }
+  if (typeof initCloudSync !== 'function') return;
+  // Same row and keys as health.html, so this page never saves a partial row
+  // and the top bar's water button starts from the latest count.
+  initCloudSync({
+    appKey: 'health',
+    syncedKeys: ['stack:items', 'stack:version', 'stack:low', 'po_water_v1'],
+    syncedPrefixes: ['stack:taken:'],
+    onApplied: function () {
+      window.dispatchEvent(new Event('storage'));
+    }
+  });
+});
+</script>
 </body>
 </html>
