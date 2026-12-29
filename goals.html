@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A0E1E">
+<title>Monthly Goals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
+<script src="shell.js" defer></script>
+<script src="planner.js" defer></script>
+<style>
+.cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.cat-h { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.cat-h h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 500; }
+.badge { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 10px; color: #FFF9F8; }
+.cats .bar-b { margin-bottom: 6px; }
+.months button { padding: 6px 2px; }
+.months .s { display: none; }
+.year { display: flex; align-items: center; gap: 8px; }
+.year .icon-b { color: var(--ivory); background: rgba(255, 240, 240, 0.14); }
+.sum { margin-top: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; }
+.sum p { margin: 0; } .sum b { font-weight: 500; }
+.marks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.marks button { padding: 8px 4px; }
+.marks button[aria-pressed="true"] { background: var(--wine); color: #FFF6F4; }
+@media (max-width: 1150px) { .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .cats { grid-template-columns: minmax(0, 1fr); gap: 12px; } .months .l { display: none; } .months .s { display: inline; } .months { padding: 4px; } }
+</style>
+</head>
+<body class="cos" data-page="goals">
+<header class="cos-head cos-main"><h1 id="title">Monthly Goals</h1>
+  <div class="year"><button class="icon-b" type="button" id="yPrev" aria-label="Previous year">‹</button><p id="year" style="margin:0"></p><button class="icon-b" type="button" id="yNext" aria-label="Next year">›</button></div></header>
+<main class="cos-main">
+  <div class="cos-segs months" id="months"></div>
+  <div class="cats" id="cats"></div>
+  <section class="card-b sum" id="sum"></section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const P = window.planner, el = P.el, $ = (id) => document.getElementById(id);
+  let month = P.today().slice(0, 7);
+  const name = (m) => P.MONTHS[+m.slice(5) - 1];
+  const LABEL = { done: 'Done', carried: 'Carried over', failed: 'Failed' };
+  const carriedId = (g) => g.id + '>' + P.nextMonth(g.month);
+
+  function mark(g, status) {
+    const before = { ...g }, copy = P.find('goals', carriedId(g));
+    const next = g.status === status ? 'open' : status;     // tapping again clears it
+    P.put('goals', { ...g, status: next });
+    if (next === 'carried') P.put('goals', { id: carriedId(g), month: P.nextMonth(g.month), name: g.name, cat: g.cat, status: 'open' });
+    else if (g.status === 'carried' && copy && copy.status === 'open') P.remove('goals', copy.id);
+    P.toast(next === 'open' ? 'Marked as open' : next === 'carried' ? 'Copied into ' + name(P.nextMonth(g.month)) : 'Marked ' + LABEL[next].toLowerCase(), () => {
+      P.put('goals', before);
+      if (next === 'carried' && !copy) P.remove('goals', carriedId(g));
+      else if (copy) P.put('goals', copy);
+    });
+  }
+  function edit(g) {
+    const isNew = !g.id;
+    const f = { name: el('input', { class: 'field', value: g.name || '', required: true, maxLength: 160 }), cat: P.select(P.CATEGORIES.map(c => [c.id, c.name]), g.cat) };
+    const d = P.dialog(isNew ? 'New goal for ' + name(g.month) : 'Goal', [
+      !isNew && el('div', { class: 'marks' }, [['done', 'Done'], ['carried', 'Carry over'], ['failed', 'Failed']].map(([s, t]) =>
+        el('button', { type: 'button', class: 'btn-2', 'aria-pressed': String(g.status === s), text: t, onclick: () => { d.close(); mark(g, s); } }))),
+      P.row('Goal', f.name), P.row('Category', f.cat),
+    ], {
+      save() { const n = f.name.value.trim(); if (!n) return false; P.put('goals', { status: 'open', ...g, id: g.id || P.uid(), name: n, cat: f.cat.value }); },
+      remove: isNew ? null : () => { P.remove('goals', g.id); P.toast('Goal deleted', () => P.put('goals', g)); },
+    });
+  }
+  function render() {
+    const goals = P.list('goals').filter(g => g.month === month), count = (s) => goals.filter(g => g.status === s).length;
+    $('title').textContent = name(month) + ' Goals';
+    $('year').textContent = month.slice(0, 4);
+    $('months').replaceChildren(...P.MONTHS.map((m, i) => {
+      const k = month.slice(0, 4) + '-' + String(i + 1).padStart(2, '0');
+      return el('button', { type: 'button', 'aria-pressed': String(k === month), 'aria-label': m, onclick: () => { month = k; render(); } }, el('span', { class: 'l', text: m.slice(0, 3) }), el('span', { class: 's', text: m[0] }));
+    }));
+    $('cats').replaceChildren(...P.CATEGORIES.map((c) => {
+      const mine = goals.filter(g => g.cat === c.id), done = mine.filter(g => g.status === 'done').length;
+      return el('section', { class: 'card-b' },
+        el('div', { class: 'cat-h' }, el('span', { class: 'badge', style: 'background:' + c.color, html: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + c.icon + '</svg>' }), el('h2', { text: c.name }),
+          el('button', { type: 'button', class: 'icon-b', 'aria-label': 'Add a ' + c.name + ' goal', text: '+', onclick: () => edit({ month, cat: c.id }) })),
+        el('div', { class: 'bar-b' }, el('i', { style: 'background:' + c.color + ';width:' + (mine.length ? done / mine.length * 100 : 0) + '%' })),
+        mine.map(g => el('div', { class: 'row-b' }, el('button', { type: 'button', class: 'row-t', text: g.name, onclick: () => edit(g) }), LABEL[g.status] && el('span', { class: 'row-m hot', text: LABEL[g.status] }))));
+    }));
+    const left = count('open');
+    $('sum').replaceChildren(el('p', {}, el('b', { text: goals.length ? (left ? left + (left === 1 ? ' goal' : ' goals') + ' still open. ' : 'Every goal is marked. ') : 'No goals for ' + name(month) + ' yet. ' }), goals.length ? 'Tap a goal to mark it.' : 'Tap + on a card to add one.'),
+      goals.length > 0 && el('p', { class: 'muted', text: count('done') + ' done, ' + count('carried') + ' carried over, ' + count('failed') + ' failed' }));
+  }
+  const year = (n) => () => { month = (+month.slice(0, 4) + n) + month.slice(4); render(); };
+  $('yPrev').onclick = year(-1); $('yNext').onclick = year(1);
+  window.addEventListener('planner-changed', render);
+  render();
+});
+</script>
+</body>
+</html>

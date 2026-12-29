@@ -16,12 +16,12 @@ Contact: rowan.wisere@gmail.com
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0a0b">
+<meta name="theme-color" content="#4A0E1E">
 <title>Water Coach</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js"></script>
 <script src="sync.js" defer></script>
-<script src="topbar.js" defer></script>
+<script src="shell.js" defer></script>
 
 <!-- =============================================================
      EDIT THIS BLOCK TO MAKE THE APP YOURS.
@@ -61,25 +61,25 @@ const CONFIG = {
 
 <style>
 :root {
-  --bg: #0a0a0b;
-  --bg-card: #111113;
-  --text-1: #ffffff;
-  --text-2: rgba(255,255,255,0.6);
-  --text-3: rgba(255,255,255,0.4);
-  --text-4: rgba(255,255,255,0.25);
-  --border: rgba(255,255,255,0.06);
-  --border-strong: rgba(255,255,255,0.14);
-  --good: #6ee7b7;
-  --warn: #fbbf24;
-  --bad: #ff8a8a;
-  --info: #7DD3FC;
-  --font: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SF Mono, Menlo, Consolas, monospace;
+  --bg: #F9ECEA;
+  --bg-card: #FBF3F1;
+  --text-1: #2E1519;
+  --text-2: rgba(92,24,40,0.95);
+  --text-3: rgba(92,24,40,0.75);
+  --text-4: rgba(92,24,40,0.395);
+  --border: rgba(92,24,40,0.11);
+  --border-strong: rgba(92,24,40,0.23);
+  --good: #1F7A4D;
+  --warn: #8F5A08;
+  --bad: #B3263E;
+  --info: #2B6C9E;
+  --font: 'Jost', 'Avenir Next', system-ui, sans-serif;
+  --font-mono: 'Jost', 'Avenir Next', system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0;
-  background: radial-gradient(ellipse 80% 60% at 50% 0%, #14141a 0%, #0a0a0b 60%);
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, #FBF3F1 0%, #F9ECEA 60%);
   color: var(--text-1);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
@@ -91,7 +91,7 @@ html, body {
 .day-pill {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 12px;
-  background: rgba(255,255,255,0.04);
+  background: rgba(92,24,40,0.08);
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--text-2);
@@ -110,24 +110,24 @@ html, body {
 .icon-btn {
   width: 38px; height: 38px;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(255,255,255,0.04);
+  background: rgba(92,24,40,0.08);
   border: 1px solid var(--border);
   border-radius: 10px; color: var(--text-2); cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background 0.18s, color 0.18s;
 }
-.icon-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-1); }
+.icon-btn:hover { background: rgba(92,24,40,0.14); color: var(--text-1); }
 
 /* ----- Eyebrow divider ----- */
 .divider {
   display: flex; align-items: center; gap: 16px; margin-bottom: 14px;
 }
 .divider::before, .divider::after {
-  content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.10);
+  content: ''; flex: 1; height: 1px; background: rgba(92,24,40,0.17);
 }
 .divider span {
   font-size: 11px; letter-spacing: 0.22em; font-weight: 600;
-  color: rgba(255,255,255,0.85);
+  color: rgba(92,24,40,1);
 }
 
 /* ----- Card ----- */
@@ -159,7 +159,7 @@ html, body {
 .water-bar-wrap { position: relative; margin: 14px 0 22px; }
 .water-bar-track {
   position: relative; height: 28px; border-radius: 14px;
-  background: rgba(255,255,255,0.04);
+  background: rgba(92,24,40,0.08);
   overflow: hidden;
 }
 .water-bar-fill {
@@ -167,14 +167,14 @@ html, body {
   border-radius: 14px;
   background: linear-gradient(90deg, var(--info), var(--good));
   transition: width 0.4s ease;
-  box-shadow: 0 0 18px rgba(110,231,183,0.18);
+  box-shadow: 0 0 18px rgba(31,122,77,0.18);
 }
 .water-bar-fill.over {
   background: linear-gradient(90deg, var(--good), var(--warn));
 }
 .water-bar-zone {
   position: absolute; top: 0; bottom: 0;
-  width: 1px; background: rgba(255,255,255,0.18);
+  width: 1px; background: rgba(92,24,40,0.29);
 }
 .water-bar-labels {
   display: flex; justify-content: space-between;
@@ -192,23 +192,23 @@ html, body {
   display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: stretch;
 }
 .water-minus-btn {
-  background: rgba(255,255,255,0.06);
+  background: rgba(92,24,40,0.11);
   border: none; border-radius: 16px;
   color: var(--text-1);
   font-size: 22px; font-weight: 700;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.water-minus-btn:hover { background: rgba(255,255,255,0.10); }
+.water-minus-btn:hover { background: rgba(92,24,40,0.17); }
 .water-minus-btn:disabled { opacity: 0.3; cursor: not-allowed; }
 .water-plus-btn {
-  background: linear-gradient(180deg, #ffffff 0%, #e8e5dd 100%);
-  color: #0a0a0b; border: none; border-radius: 16px;
+  background: linear-gradient(180deg, #8F2240 0%, #64122A 100%);
+  color: #FFF6F4; border: none; border-radius: 16px;
   font-family: inherit; font-size: 16px; font-weight: 700;
   cursor: pointer; padding: 16px;
   display: flex; align-items: center; justify-content: center; gap: 8px;
   -webkit-tap-highlight-color: transparent;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.40);
+  box-shadow: inset 0 1px 0 rgba(255,248,246,1.00), 0 4px 14px rgba(70,10,25,0.14);
 }
 .water-plus-btn:hover { transform: translateY(-1px); }
 .water-plus-btn:active { transform: scale(0.98); }
@@ -230,13 +230,13 @@ html, body {
   letter-spacing: 0.04em;
   -webkit-tap-highlight-color: transparent;
 }
-.why-toggle:hover { background: rgba(255,255,255,0.04); color: var(--text-1); }
+.why-toggle:hover { background: rgba(92,24,40,0.08); color: var(--text-1); }
 .why-arrow { transition: transform 0.2s; font-size: 14px; }
 .why-toggle[aria-expanded="true"] .why-arrow { transform: rotate(180deg); }
 .why-body {
   margin-top: 8px;
   padding: 14px 16px;
-  background: rgba(255,255,255,0.025);
+  background: rgba(92,24,40,0.058);
   border: 1px solid var(--border);
   border-radius: 10px;
   display: none;
@@ -266,13 +266,13 @@ html, body {
 .hist-row:last-child { border-bottom: none; }
 .hist-date { font-size: 11px; color: var(--text-3); font-family: var(--font-mono); }
 .hist-bar-wrap {
-  height: 8px; background: rgba(255,255,255,0.04); border-radius: 4px; overflow: hidden;
+  height: 8px; background: rgba(92,24,40,0.08); border-radius: 4px; overflow: hidden;
 }
 .hist-bar-fill {
   height: 100%; background: linear-gradient(90deg, var(--info), var(--good));
   border-radius: 4px;
 }
-.hist-bar-fill.miss { background: rgba(255,138,138,0.4); }
+.hist-bar-fill.miss { background: rgba(179,38,62,0.4); }
 .hist-count {
   font-family: var(--font-mono); font-size: 12px;
   color: var(--text-2); font-variant-numeric: tabular-nums;
@@ -282,9 +282,9 @@ html, body {
 .spark-wrap { padding: 6px 0; }
 .spark-svg { width: 100%; height: 70px; display: block; }
 .spark-bar { fill: var(--good); }
-.spark-bar.miss { fill: rgba(255,138,138,0.5); }
+.spark-bar.miss { fill: rgba(179,38,62,0.5); }
 .spark-target {
-  stroke: rgba(255,255,255,0.20);
+  stroke: rgba(92,24,40,0.32);
   stroke-width: 1; stroke-dasharray: 3 3;
   vector-effect: non-scaling-stroke;
 }
@@ -292,7 +292,7 @@ html, body {
 /* ----- Modal ----- */
 .modal-bg {
   display: none; position: fixed; inset: 0;
-  background: rgba(0,0,0,0.65); backdrop-filter: blur(6px);
+  background: rgba(50,8,18,0.6); backdrop-filter: blur(6px);
   z-index: 100; align-items: center; justify-content: center; padding: 20px;
 }
 .modal-bg.show { display: flex; }
@@ -319,7 +319,7 @@ html, body {
   letter-spacing: 0.06em; text-transform: uppercase;
 }
 .field input[type="number"], .field input[type="text"], .field select {
-  background: rgba(0,0,0,0.28);
+  background: rgba(255,252,251,0.62);
   border: 1px solid var(--border);
   color: var(--text-1);
   font-family: inherit; font-size: 14px;
@@ -329,13 +329,13 @@ html, body {
 .field input[type="number"]::-webkit-outer-spin-button,
 .field input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .field input:focus, .field select:focus {
-  border-color: rgba(110,231,183,0.40);
-  box-shadow: 0 0 0 2px rgba(110,231,183,0.10);
+  border-color: rgba(31,122,77,0.4);
+  box-shadow: 0 0 0 2px rgba(31,122,77,0.1);
 }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .seg {
   display: flex; gap: 4px;
-  background: rgba(255,255,255,0.04);
+  background: rgba(92,24,40,0.08);
   border: 1px solid var(--border);
   border-radius: 10px; padding: 3px;
 }
@@ -346,19 +346,19 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 .seg button.active {
-  background: linear-gradient(180deg, #ffffff 0%, #e8e5dd 100%);
-  color: #0a0a0b;
+  background: linear-gradient(180deg, #8F2240 0%, #64122A 100%);
+  color: #FFF6F4;
 }
 
 /* ----- Stimulant search ----- */
 .search-wrap { position: relative; }
 .search-input {
-  width: 100%; background: rgba(0,0,0,0.28);
+  width: 100%; background: rgba(255,252,251,0.62);
   border: 1px solid var(--border);
   color: var(--text-1); font-family: inherit; font-size: 14px;
   padding: 11px 14px; border-radius: 10px; outline: none;
 }
-.search-input:focus { border-color: rgba(110,231,183,0.40); }
+.search-input:focus { border-color: rgba(31,122,77,0.4); }
 .search-results {
   position: absolute; top: calc(100% + 4px); left: 0; right: 0;
   background: var(--bg-card);
@@ -375,7 +375,7 @@ html, body {
   cursor: pointer; font-size: 13px;
   -webkit-tap-highlight-color: transparent;
 }
-.search-result:hover { background: rgba(255,255,255,0.05); }
+.search-result:hover { background: rgba(92,24,40,0.095); }
 .search-result-name { color: var(--text-1); font-weight: 600; }
 .search-result-meta {
   font-size: 10.5px; color: var(--text-3);
@@ -387,7 +387,7 @@ html, body {
 .sub-row {
   display: flex; align-items: center; gap: 10px;
   padding: 10px 12px;
-  background: rgba(255,255,255,0.025);
+  background: rgba(92,24,40,0.058);
   border: 1px solid var(--border);
   border-radius: 10px;
   flex-wrap: wrap;
@@ -401,7 +401,7 @@ html, body {
 }
 .sub-row-dose {
   display: inline-flex; align-items: center; gap: 6px;
-  background: rgba(0,0,0,0.30);
+  background: rgba(255,252,251,0.62);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px 8px;
@@ -431,23 +431,23 @@ html, body {
 .btn-primary {
   width: 100%; padding: 13px;
   border: none;
-  background: linear-gradient(180deg, #ffffff 0%, #e8e5dd 100%);
-  color: #0a0a0b; border-radius: 12px;
+  background: linear-gradient(180deg, #8F2240 0%, #64122A 100%);
+  color: #FFF6F4; border-radius: 12px;
   font-family: inherit; font-size: 14px; font-weight: 700;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.55), 0 4px 14px rgba(0,0,0,0.40);
+  box-shadow: inset 0 1px 0 rgba(255,248,246,1.00), 0 4px 14px rgba(70,10,25,0.14);
   -webkit-tap-highlight-color: transparent;
 }
 .btn-secondary {
   padding: 11px 16px;
   border: 1px solid var(--border);
-  background: rgba(255,255,255,0.04);
+  background: rgba(92,24,40,0.08);
   color: var(--text-1); border-radius: 10px;
   font-family: inherit; font-size: 13px; font-weight: 600;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.btn-secondary:hover { background: rgba(255,255,255,0.10); }
+.btn-secondary:hover { background: rgba(92,24,40,0.17); }
 .modal-actions {
   display: flex; gap: 8px; margin-top: 16px;
 }
@@ -458,10 +458,15 @@ html, body {
   .water-num { font-size: 48px; }
 }
 </style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
 </head>
-<body>
+<body class="cos" data-page="water">
 
-<div class="shell">
+<header class="cos-head cos-main"><h1>Water</h1></header>
+<div class="shell cos-panel">
 
   <button class="day-pill" id="dayPill" type="button">
     <span id="dayPillLabel">—</span>
@@ -617,7 +622,7 @@ html, body {
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button class="btn-secondary" id="setExport">Export JSON</button>
         <button class="btn-secondary" id="setImport">Import JSON</button>
-        <button class="btn-secondary" id="setReset" style="color:var(--bad);border-color:rgba(255,138,138,0.3)">Reset all</button>
+        <button class="btn-secondary" id="setReset" style="color:var(--bad);border-color:rgba(179,38,62,0.3)">Reset all</button>
       </div>
       <input type="file" id="setImportFile" accept=".json" style="display:none">
     </div>

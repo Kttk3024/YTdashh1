@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A0E1E">
+<title>Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
+<script src="shell.js" defer></script>
+<script src="planner.js" defer></script>
+<style>
+.t-in { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: 500 25px/1.3 var(--font-title) !important; }
+.b-in { display: block; width: 100%; margin: 6px 0 12px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; line-height: 1.5; resize: vertical; }
+.t-in::placeholder, .b-in::placeholder { color: var(--ink-3); opacity: 1; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tools .field { width: auto; max-width: 180px; }
+.sw { display: flex; }
+.sw button { width: 38px; height: 42px; padding: 0; border: 0; background: none; cursor: pointer; }
+.sw button::before { content: ''; display: block; width: 28px; height: 28px; margin: auto; border-radius: 50%; border: 1px solid rgba(92, 24, 40, 0.35); background: var(--c); }
+.sw button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px #F9ECEA, 0 0 0 4px var(--wine); }
+.tools .btn { margin-left: auto; }
+.find { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; align-items: center; }
+.find .cos-segs { margin: 0; flex-wrap: wrap; } .find .cos-segs button { flex: none; padding: 6px 14px; }
+.find .field { background: rgba(252, 242, 240, 0.95); } .find input { flex: 1; min-width: 170px; } .find select { width: auto; }
+.labels { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.labels button { min-height: 36px; padding: 4px 2px; border: 0; background: none; color: var(--ivory); font-size: 15px; cursor: pointer; }
+.labels button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 5px; font-weight: 500; }
+.grid { columns: 3 280px; column-gap: 16px; }
+.note { break-inside: avoid; margin-bottom: 16px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(255, 252, 251, 0.8); box-shadow: 0 6px 20px rgba(40, 4, 14, 0.25); color: var(--ink); }
+.note-h { display: flex; align-items: flex-start; gap: 8px; }
+.note-h button:first-child { flex: 1; min-width: 0; padding: 0 0 6px; border: 0; background: none; text-align: left; color: var(--ink); font: 500 21px/1.25 var(--font-title); overflow-wrap: anywhere; cursor: pointer; }
+.pin { width: 40px; height: 40px; margin: -8px -10px 0 0; border: 0; background: none; color: var(--ink-3); cursor: pointer; }
+.pin[aria-pressed="true"] svg { fill: currentColor; } .pin[aria-pressed="true"] { color: var(--wine); }
+.note-body { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 10; -webkit-box-orient: vertical; overflow: hidden; }
+.note label { display: flex; align-items: center; gap: 11px; padding: 6px 0; } .note label.d span { text-decoration: line-through; color: var(--ink-3); }
+.note .muted { margin: 10px 0 0; color: var(--ink-2); }
+</style>
+</head>
+<body class="cos" data-page="notes">
+<header class="cos-head cos-main"><h1>Notes</h1></header>
+<main class="cos-main">
+  <form class="card-b" id="write">
+    <input class="t-in" id="nTitle" placeholder="Title" aria-label="Title" autocomplete="off" maxlength="200">
+    <textarea class="b-in" id="nBody" rows="3" placeholder="Write anything" aria-label="Note"></textarea>
+    <div class="tools"><button type="button" class="btn-2" id="nCheck" aria-pressed="false">Make a checklist</button><span id="nProject"></span><span class="sw" id="nColor"></span><button class="btn" type="submit">Save note</button></div>
+  </form>
+  <div class="find"><div class="cos-segs" id="projects"></div>
+    <input class="field" type="search" id="search" placeholder="Search notes" aria-label="Search notes">
+    <select class="field" id="sort" aria-label="Sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">A to Z</option></select></div>
+  <div class="labels" id="labels"></div>
+  <div id="out"></div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const P = window.planner, el = P.el, $ = (id) => document.getElementById(id);
+  const COLORS = [['blush', '#F8DDDA'], ['yellow', '#F7EAC3'], ['green', '#DFEBD8'], ['blue', '#D6E5EF'], ['lilac', '#E8DDF0'], ['cream', '#F7F0E6']];
+  const tint = (c) => (COLORS.find(x => x[0] === c) || COLORS[0])[1];
+  const PIN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8l-1.500 6 3 4H6.500l3-4zM12 14v6"/></svg>';
+  const DRAFT = 'notes-draft';
+  let project = '', label = '', trash = false;
+  let draft = { title: '', body: '', check: false, project: '', color: 'blush' };
+  try { draft = Object.assign(draft, JSON.parse(localStorage.getItem(DRAFT))); } catch (e) {}
+
+  const notes = () => P.list('notes').filter(n => !n.trashed);
+  const names = (f) => [...new Set(notes().flatMap(f).filter(Boolean))].sort();
+  const projects = () => names(n => [n.project]), labels = () => names(n => n.labels || []);
+  // Checklists are edited as plain lines. "[x] " marks a finished one.
+  const toItems = (text) => text.split('\n').map(s => s.trim()).filter(Boolean).map(s => ({ t: s.replace(/^\[( |x)\]\s*/i, ''), d: /^\[x\]/i.test(s) }));
+  const toText = (n) => (n.items ? n.items.map(i => (i.d ? '[x] ' : '') + i.t).join('\n') : n.body || '');
+  const parts = (text, check) => (check ? { items: toItems(text), body: '' } : { items: null, body: toItems(text).length ? text.replace(/^\[( |x)\]\s*/gim, '') : '' });
+
+  function swatches(value, pick) {
+    const s = el('span', { class: 'sw' });
+    const draw = (v) => s.replaceChildren(...COLORS.map(([id, c]) => el('button', { type: 'button', style: '--c:' + c, 'aria-label': id, 'aria-pressed': String(id === v), onclick: () => { pick(id); draw(id); } })));
+    draw(value);
+    return s;
+  }
+  function projectPicker(value, pick) {
+    const all = [...new Set(projects().concat(value || []))];
+    const s = P.select([['', 'No project'], ...all.map(p => [p, p]), ['+new', 'New project…']], value || '');
+    s.setAttribute('aria-label', 'Project');
+    s.addEventListener('change', () => {
+      if (s.value === '+new') {
+        const n = (prompt('Name the project') || '').trim();
+        if (n && ![...s.options].some(o => o.value === n)) s.insertBefore(el('option', { value: n, text: n }), s.lastChild);
+        s.value = n;
+      }
+      pick(s.value);
+    });
+    return s;
+  }
+
+  // ----- write box: the draft is kept until it is saved -----
+  const keep = () => { try { localStorage.setItem(DRAFT, JSON.stringify(draft)); } catch (e) {} };
+  function drawDraft() {
+    $('nTitle').value = draft.title; $('nBody').value = draft.body;
+    $('nBody').placeholder = draft.check ? 'One item per line' : 'Write anything';
+    $('nCheck').textContent = draft.check ? 'Make it plain text' : 'Make a checklist';
+    $('nCheck').setAttribute('aria-pressed', draft.check);
+    $('nProject').replaceChildren(projectPicker(draft.project, (p) => { draft.project = p; keep(); }));
+    $('nColor').replaceChildren(...swatches(draft.color, (c) => { draft.color = c; keep(); drawDraft(); }).childNodes);
+  }
+  $('nTitle').oninput = () => { draft.title = $('nTitle').value; keep(); };
+  $('nBody').oninput = () => { draft.body = $('nBody').value; keep(); };
+  $('nCheck').onclick = () => { draft.check = !draft.check; keep(); drawDraft(); };
+  $('write').onsubmit = (e) => {
+    e.preventDefault();
+    if (!draft.title.trim() && !draft.body.trim()) { $('nTitle').focus(); return; }
+    P.put('notes', { id: P.uid(), title: draft.title.trim(), ...parts(draft.body, draft.check), project: draft.project, color: draft.color, labels: [], pinned: false, made: Date.now() });
+    draft = { ...draft, title: '', body: '', check: false };
+    keep(); drawDraft();
+  };
+
+  // ----- edit: saves as you type -----
+  function edit(n) {
+    const change = (c) => { n = { ...(P.find('notes', n.id) || n), ...c }; P.put('notes', n); };
+    let check = !!n.items, timer = 0;
+    const title = el('input', { class: 't-in', value: n.title || '', placeholder: 'Title', 'aria-label': 'Title' });
+    const body = el('textarea', { class: 'b-in', rows: 9, value: toText(n), 'aria-label': 'Note' });
+    const tags = el('input', { class: 'field', value: (n.labels || []).join(', '), placeholder: 'ideas, to buy' });
+    const save = () => { clearTimeout(timer); timer = 0; change({ title: title.value.trim(), ...parts(body.value, check), labels: [...new Set(tags.value.split(',').map(s => s.trim().replace(/^#/, '')).filter(Boolean))] }); };
+    const soon = () => { clearTimeout(timer); timer = setTimeout(save, 400); };
+    [title, body, tags].forEach(x => x.addEventListener('input', soon));
+    const hint = el('p', { class: 'muted' }), toggle = el('button', { type: 'button', class: 'btn-2', onclick: () => { check = !check; save(); draw(); } });
+    const draw = () => { toggle.textContent = check ? 'Make it plain text' : 'Make a checklist'; hint.textContent = check ? 'One item per line. Start a line with [x] to mark it done.' : ''; };
+    draw();
+    P.dialog('Edit note', [title, body, hint, P.row('Labels, separated by commas', tags),
+      el('div', { class: 'tools' }, toggle, projectPicker(n.project, p => change({ project: p })), swatches(n.color, c => change({ color: c })))], {
+      remove: () => { if (timer) save(); change({ trashed: Date.now() }); P.toast('Moved to Recently Deleted', () => P.put('notes', { ...n, trashed: 0 })); },
+      onClose: () => { if (timer) save(); },
+    });
+  }
+
+  function card(n) {
+    const meta = [n.items && n.items.filter(i => i.d).length + ' of ' + n.items.length + ' done', n.project, ...(n.labels || []).map(l => '#' + l), P.short(P.key(new Date(n.made)))].filter(Boolean).join('   ');
+    return el('article', { class: 'note', style: 'background:' + tint(n.color) },
+      el('div', { class: 'note-h' }, el('button', { type: 'button', text: n.title || 'Untitled', onclick: () => !n.trashed && edit(n) }),
+        !n.trashed && el('button', { type: 'button', class: 'pin', 'aria-label': 'Pin', 'aria-pressed': String(!!n.pinned), html: PIN, onclick: () => P.put('notes', { ...n, pinned: !n.pinned }) })),
+      n.items ? n.items.map((it, i) => el('label', { class: it.d ? 'd' : '' }, el('input', { type: 'checkbox', class: 'check', checked: it.d, disabled: !!n.trashed, onchange: () => P.put('notes', { ...n, items: n.items.map((x, j) => (j === i ? { ...x, d: !x.d } : x)) }) }), el('span', { text: it.t })))
+        : n.body && el('div', { class: 'note-body', text: n.body }),
+      el('p', { class: 'muted', style: 'white-space:pre-wrap', text: meta }),
+      n.trashed && el('div', { class: 'dlg-actions' }, P.confirmButton('Delete forever', () => P.remove('notes', n.id)), el('button', { type: 'button', class: 'btn', text: 'Put back', onclick: () => P.put('notes', { ...n, trashed: 0 }) })));
+  }
+  function render() {
+    if (project && !projects().includes(project)) project = '';
+    if (label && !labels().includes(label)) label = '';
+    const seg = (id, text) => el('button', { type: 'button', 'aria-pressed': String(!trash && project === id), text, onclick: () => { project = id; trash = false; render(); } });
+    $('projects').replaceChildren(seg('', 'All ' + notes().length), ...projects().map(p => seg(p, p + ' ' + notes().filter(n => n.project === p).length)));
+    const bin = P.list('notes').filter(n => n.trashed);
+    $('labels').replaceChildren(...labels().map(l => el('button', { type: 'button', 'aria-pressed': String(label === l), text: '#' + l, onclick: () => { label = label === l ? '' : l; trash = false; render(); } })),
+      ...(bin.length || trash ? [el('button', { type: 'button', 'aria-pressed': String(trash), text: 'Recently deleted ' + bin.length, onclick: () => { trash = !trash; render(); } })] : []));
+    const q = $('search').value.trim().toLowerCase();
+    const shown = (trash ? bin : notes().filter(n => (!project || n.project === project) && (!label || (n.labels || []).includes(label))))
+      .filter(n => !q || [n.title, toText(n), n.project, ...(n.labels || [])].join(' ').toLowerCase().includes(q))
+      .sort({ new: (a, b) => b.made - a.made, old: (a, b) => a.made - b.made, az: (a, b) => a.title.localeCompare(b.title) }[$('sort').value]);
+    const pinned = trash ? [] : shown.filter(n => n.pinned), rest = shown.filter(n => !pinned.includes(n));
+    const group = (t, list) => (list.length ? [el('h2', { class: 'cos-sub', text: t }), el('div', { class: 'grid' }, list.map(card))] : []);
+    $('out').replaceChildren(...group('Pinned', pinned), ...group(trash ? 'Recently Deleted' : pinned.length ? 'Everything else' : 'Your notes', rest),
+      ...(shown.length ? [] : [el('p', { class: 'cos-sub', text: trash ? 'Nothing here.' : q || project || label ? 'No notes match.' : 'No notes yet. Write your first one above.' })]));
+  }
+  $('search').oninput = render; $('sort').onchange = render;
+  window.addEventListener('planner-changed', render);
+  drawDraft(); render();
+});
+</script>
+</body>
+</html>

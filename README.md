@@ -1,6 +1,6 @@
 # Personal Dashboard
 
-A set of small, self-contained HTML apps that share a top bar.
+A set of small, self-contained HTML apps that share a menu.
 
 ## Deploy your own copy
 
@@ -14,15 +14,23 @@ Open any `.html` file directly in your browser — no build step, no install.
 
 | File | What it is |
 |---|---|
-| [index.html](index.html) | Goals tracker (Day Ring, Goal Ticker, To Do list) — the home page |
+| [index.html](index.html) | Home: Needs You, top three, tasks, schedule, monthly goals, water and stack |
+| [calendar.html](calendar.html) | Week and month calendar |
+| [goals.html](goals.html) | Monthly goals by category |
+| [notes.html](notes.html) | Notes and checklists |
+| [vision.html](vision.html) | Vision Board (opened from the photo on Home) |
 | [health.html](health.html) | Supplement / daily stack tracker |
 | [po-water.html](po-water.html) | Water intake tracker |
-| [finance.html](finance.html) | Finances |
 | [gym.html](gym.html) | Progressive overload gym tracker |
-| [topbar.js](topbar.js) | Shared top bar — auto-injected into pages that `<script src="topbar.js">` |
+| [finance.html](finance.html) | Finances |
+| [theme.css](theme.css) | Shared colours, fonts and cards |
+| [shell.js](shell.js) | Shared menu |
+| [planner.js](planner.js) | Tasks, events, goals and notes data |
+| [auth.js](auth.js), [sync.js](sync.js) | Sign-in and sync between devices |
+| [supabase-setup.sql](supabase-setup.sql) | Database setup: limits all data to one account |
 
-Each app stores its own state in browser `localStorage`. No accounts, no server.
+Everything is saved in the browser. Signing in also syncs it between devices through Supabase.
 
 ## Building from scratch
 
-[BUILD_DASHBOARD.md](BUILD_DASHBOARD.md) is the prompt I gave Claude to generate `index.html` — paste it into Claude if you want to rebuild that page yourself.
+[BUILD_DASHBOARD.md](BUILD_DASHBOARD.md) is the prompt used for the original home page, before the redesign.

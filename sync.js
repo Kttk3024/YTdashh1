@@ -23,6 +23,9 @@
     const syncedKeys = (config && config.syncedKeys) || [];
     const syncedPrefixes = (config && config.syncedPrefixes) || [];
     const onApplied = config && config.onApplied;
+    // Optional merge(key, local, remote): combine both copies item by item
+    // instead of letting one whole list replace the other.
+    const merge = config && config.merge;
     const cloud = window.dashCloud;
     if (!appKey || !cloud || !cloud.client) return;
     const supa = cloud.client;
@@ -77,21 +80,30 @@
     function applyRemote(remote, keepMissing) {
       if (!remote || typeof remote !== 'object') return false;
       suppressSync = true;
-      let changed = false;
+      let changed = false, unsent = false;
       try {
         for (const k of Object.keys(remote)) {
-          if (!matches(k) || dirty.has(k)) continue;
+          if (!matches(k)) continue;
           const local = localStorage.getItem(k);
+          if (merge && local != null) {
+            const both = merge(k, parse(local), remote[k]);
+            if (stable(both) !== stable(remote[k])) unsent = true;
+            if (stable(both) === stable(parse(local))) continue;
+            try { origSet.call(localStorage, k, JSON.stringify(both)); changed = true; } catch (e) {}
+            continue;
+          }
+          if (dirty.has(k)) continue;
           if (local != null && stable(parse(local)) === stable(remote[k])) continue;
           try { origSet.call(localStorage, k, JSON.stringify(remote[k])); changed = true; } catch (e) {}
         }
-        if (!keepMissing) {
+        if (!keepMissing && !merge) {
           for (const k of listAllKeys()) {
             if (k in remote || dirty.has(k)) continue;
             try { origRemove.call(localStorage, k); changed = true; } catch (e) {}
           }
         }
       } finally { suppressSync = false; }
+      if (unsent) schedulePush();
       if (changed && typeof onApplied === 'function') { try { onApplied(); } catch (e) {} }
       return changed;
     }

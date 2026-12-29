@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4A0E1E">
+<title>Vision Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500&family=Great+Vibes&family=Jost:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="theme.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script src="sync.js" defer></script>
+<script src="shell.js" defer></script>
+<script src="planner.js" defer></script>
+<style>
+.back { display: inline-block; margin: 4px 2px 0; color: var(--ivory); font-size: 16px; }
+.v-tools { display: flex; flex-wrap: wrap; gap: 10px; }
+.board { overflow: hidden; border-radius: 16px; box-shadow: 0 10px 34px rgba(30, 2, 10, 0.5); }
+.v-row { display: flex; }
+.tile { position: relative; flex: none; padding: 0; border: 0; margin: 0; background: var(--wine-dark); cursor: pointer; overflow: hidden; color: #FBF1EF; }
+.tile img { display: block; width: 100%; height: 100%; }
+.tile span { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; padding: 8%; text-align: center; font: italic 400 21px/1.25 var(--font-title); overflow-wrap: anywhere; }
+.tile.c1 { background: #F4E4DE; color: #64122A; } .tile.c2 { background: #C98C93; color: #2E0A14; }
+.tile.yr { background: #FBF1EF; color: var(--wine); cursor: default; } .tile.yr span { font-style: normal; font-size: 30px; padding: 0; white-space: nowrap; }
+@media (max-width: 620px) { .cos-head { flex-wrap: wrap; } }
+.big-pic { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto; border-radius: 10px; }
+</style>
+</head>
+<body class="cos" data-page="vision">
+<div class="cos-main"><a class="back" href="index.html">‹ Back to Home</a></div>
+<header class="cos-head cos-main"><h1>Vision Board</h1>
+  <div class="v-tools"><button class="btn-2" type="button" id="addQuote">Add a quote</button><button class="btn" type="button" id="addPics">Add pictures</button><input type="file" id="files" accept="image/*" multiple hidden></div></header>
+<main class="cos-main">
+  <div class="board" id="board"></div>
+  <section class="card-b" id="empty" hidden><p style="margin:0">Add 15 to 20 pictures and a few short quotes. One of them shows on Home each day.</p></section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const P = window.planner, el = P.el, $ = (id) => document.getElementById(id);
+  const now = new Date(), YEAR = String(now.getFullYear() + (now.getMonth() >= 10 ? 1 : 0));   // next year from November
+
+  // Rows are scaled to fill the full width, so nothing is cropped and there are no gaps.
+  function render() {
+    const items = P.list('vision').sort((a, b) => a.made - b.made);
+    $('empty').hidden = items.length > 0;
+    const width = $('board').clientWidth, tiles = items.map((v, i) => ({ v, r: v.ratio || 1, n: i }));
+    if (items.length) tiles.splice(Math.floor(tiles.length / 2), 0, { r: 0.8, year: true });
+    const target = width < 620 ? 170 : 240, rows = [];
+    let row = [], sum = 0;
+    tiles.forEach((t) => { row.push(t); sum += t.r; if (width / sum <= target) { rows.push([row, sum]); row = []; sum = 0; } });
+    if (row.length) {                                   // spread a short last row into the one before
+      if (rows.length && width / sum > target * 1.7) { const last = rows.pop(); rows.push([last[0].concat(row), last[1] + sum]); } else rows.push([row, sum]);
+    }
+    $('board').replaceChildren(...rows.map(([list, total]) => el('div', { class: 'v-row', style: 'height:' + width / total + 'px' }, list.map((t) => {
+      const style = 'width:' + t.r / total * 100 + '%';
+      if (t.year) return el('div', { class: 'tile yr', style }, el('span', { text: YEAR }));
+      const src = t.v.kind === 'img' && P.pictureSrc(t.v);
+      return el('button', { type: 'button', class: 'tile c' + t.n % 3, style, 'aria-label': t.v.kind === 'img' ? 'Open picture' : t.v.text, onclick: () => view(t.v) },
+        t.v.kind === 'quote' ? el('span', { text: t.v.text }) : src ? el('img', { src, alt: '' }) : el('span', { text: 'Loading…' }));
+    }))));
+  }
+  function view(v) {
+    P.dialog(v.kind === 'quote' ? 'Quote' : 'Picture', v.kind === 'quote' ? el('p', { style: 'font:italic 400 25px/1.3 var(--font-title);margin:0', text: v.text }) : el('img', { class: 'big-pic', src: P.pictureSrc(v), alt: '' }),
+      { remove: () => { P.removePicture(v); } });
+  }
+  $('addQuote').onclick = () => {
+    const text = el('textarea', { class: 'field', rows: 3, maxLength: 140, required: true });
+    P.dialog('Add a quote', P.row('Short ones are easiest to read on Home', text), {
+      save() { const t = text.value.trim(); if (!t) return false; P.put('vision', { id: P.uid(), kind: 'quote', text: t, ratio: t.length > 60 ? 1.5 : 1.15, made: Date.now() }); },
+    });
+  };
+  function shrink(file) {
+    return new Promise((ok, no) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const s = Math.min(1, 1100 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        ok({ data: c.toDataURL('image/jpeg', 0.78), ratio: c.width / c.height });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); no(new Error('unreadable')); };
+      img.src = url;
+    });
+  }
+  $('addPics').onclick = () => $('files').click();
+  $('files').onchange = async () => {
+    const files = [...$('files').files];
+    $('files').value = '';
+    let failed = 0, full = 0;
+    for (const f of files) {
+      let pic;
+      try { pic = await shrink(f); } catch (e) { failed++; continue; }
+      const id = P.uid();
+      try { localStorage.setItem('visionimg:' + id, pic.data); } catch (e) { full++; continue; }
+      P.put('vision', { id, kind: 'img', path: '', ratio: Math.round(pic.ratio * 1000) / 1000, made: Date.now() });
+      P.uploadPictures();
+    }
+    if (full) P.toast(full + (full === 1 ? ' picture' : ' pictures') + ' did not fit on this device. Sign in to sync, then add them again.');
+    else if (failed) P.toast(failed + (failed === 1 ? ' file' : ' files') + ' could not be opened as a picture.');
+  };
+  let last = 0;
+  new ResizeObserver(() => { const w = $('board').clientWidth; if (w !== last) { last = w; render(); } }).observe($('board'));
+  window.addEventListener('planner-changed', render);
+  render();
+});
+</script>
+</body>
+</html>

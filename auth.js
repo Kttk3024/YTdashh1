@@ -53,44 +53,6 @@
   });
 
   // -------- Sign-in UI --------
-  const css = `
-.auth-strip, .auth-account {
-  position: relative; z-index: 3;
-  display: flex; align-items: center; justify-content: center; gap: 10px;
-  padding: 8px max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left));
-  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-  color: rgba(255, 255, 255, 0.65);
-}
-.auth-strip button, .auth-account button {
-  padding: 6px 12px; border-radius: 9px; cursor: pointer;
-  font: inherit; font-weight: 600; color: #FAFAFA;
-  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
-}
-.auth-account { padding-top: 24px; flex-wrap: wrap; overflow-wrap: anywhere; }
-.auth-dialog {
-  width: min(360px, calc(100vw - 32px)); box-sizing: border-box; padding: 22px;
-  color: #FAFAFA; background: #141416;
-  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 16px;
-  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-}
-.auth-dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
-.auth-dialog h2 { margin: 0 0 14px; font-size: 19px; color: #FAFAFA; }
-.auth-dialog label { display: block; margin-bottom: 12px; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
-.auth-dialog input {
-  display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 11px 12px;
-  font-size: 16px; color: #FAFAFA; background: #0a0a0b;
-  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 10px;
-}
-.auth-dialog .auth-error { min-height: 20px; margin: 0 0 10px; font-size: 13px; color: #ff8a8a; }
-.auth-dialog .auth-actions { display: flex; gap: 10px; }
-.auth-dialog .auth-actions button {
-  flex: 1; padding: 11px; border-radius: 10px; cursor: pointer;
-  font: inherit; font-weight: 600; color: #FAFAFA;
-  background: transparent; border: 1px solid rgba(255, 255, 255, 0.16);
-}
-.auth-dialog .auth-actions button[type="submit"] { color: #0a0a0b; background: #FAFAFA; }
-.auth-dialog button:disabled { opacity: 0.5; }
-`;
   let dialog = null;
 
   function embedded() {
@@ -100,16 +62,16 @@
   function openDialog() {
     if (!dialog) {
       dialog = document.createElement('dialog');
-      dialog.className = 'auth-dialog';
+      dialog.className = 'dlg auth-dialog';
       dialog.innerHTML = `
 <form>
   <h2>Sign in to sync</h2>
-  <label>Email<input name="email" type="email" autocomplete="username" required></label>
-  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <label class="form-row">Email<input class="field" name="email" type="email" autocomplete="username" required></label>
+  <label class="form-row">Password<input class="field" name="password" type="password" autocomplete="current-password" required></label>
   <p class="auth-error" role="alert"></p>
-  <div class="auth-actions">
-    <button type="button">Cancel</button>
-    <button type="submit">Sign in</button>
+  <div class="dlg-actions">
+    <button type="button" class="btn-2">Cancel</button>
+    <button type="submit" class="btn">Sign in</button>
   </div>
 </form>`;
       const form = dialog.querySelector('form');
@@ -152,21 +114,18 @@
 
   function renderUI() {
     if (!known || !document.body || document.readyState === 'loading' || embedded()) return;
-    if (!document.getElementById('auth-style')) {
-      const style = document.createElement('style');
-      style.id = 'auth-style';
-      style.textContent = css;
-      document.head.appendChild(style);
-    }
-    document.querySelectorAll('.auth-strip, .auth-account').forEach((el) => el.remove());
+    document.querySelectorAll('.auth-strip').forEach((el) => el.remove());
+    const slot = document.getElementById('cosAccount');
+    if (slot) slot.textContent = '';
     if (!session) {
       const strip = bar('auth-strip', 'Sync is off on this device', 'Sign in', openDialog);
-      const topbar = document.getElementById('topbar');
-      if (topbar) topbar.after(strip); else document.body.prepend(strip);
-    } else if (document.querySelector('.dash-title')) {
-      // Home page only: account line at the bottom.
-      document.body.appendChild(bar('auth-account', 'Syncing as ' + session.user.email, 'Sign out',
-        () => client.auth.signOut({ scope: 'local' })));
+      strip.classList.add('cos-main');
+      strip.querySelector('button').className = 'btn-2';
+      const head = document.querySelector('.cos-head');
+      if (head) head.after(strip); else document.body.prepend(strip);
+    } else if (slot) {
+      slot.append(...bar('', 'Syncing as ' + session.user.email, 'Sign out',
+        () => client.auth.signOut({ scope: 'local' })).childNodes);
     }
   }
   document.addEventListener('DOMContentLoaded', renderUI);
